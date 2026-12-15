@@ -6,6 +6,7 @@ import { deviceIssues } from "@/lib/fleet/health";
 import { DeviceArt } from "./artwork";
 import { engineInfo } from "./docker-check";
 import { serviceInfo } from "./service-info";
+import { ServiceUsage } from "./service-usage";
 import { UsageChart } from "./chart";
 import {
   bytes,
@@ -107,6 +108,7 @@ export function DeviceDetails({
               <p key={n}>{n}</p>
             ))}
           </div>
+          <ServiceUsage devices={[device]} preview />
           <div className="workload-links">
             <Link href={"/?view=services&host=" + device.id}>
               Servizi principali{" "}

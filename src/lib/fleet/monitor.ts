@@ -8,15 +8,17 @@ import {
   type Fleet,
   type FleetEvent,
   type Range,
+  type Service,
 } from "./model";
 import { collectMachine } from "./process";
-import { collectNas } from "./synology";
+import { collectNas, nasProcesses } from "./synology";
 
 type Slot = {
   config: string;
   device: Device;
   running?: Promise<void>;
   writeFailed?: boolean;
+  lastProcesses?: { at: number; rows: Service[] };
 };
 
 export class Monitor {
@@ -86,6 +88,7 @@ export class Monitor {
     if (this.cache.get(host.id) !== slot) return;
     next.updated = Date.now();
     slot.device = next;
+    if (next.status !== "online") slot.lastProcesses = undefined;
     slot.writeFailed = !this.store((db) => {
       db.record(next);
       return true;
@@ -144,21 +147,66 @@ export class Monitor {
     this.cache.clear();
   }
 
-  async read(rangeText: string | null): Promise<Fleet> {
+  async read(
+    rangeText: string | null,
+    processesFor: string | null = null,
+  ): Promise<Fleet> {
     const range = rangeText ?? "1h";
     if (!Object.hasOwn(ranges, range))
       throw new ApiError("Intervallo non valido.");
     const list = await hosts();
-    const samples = Promise.all(list.map((h) => this.refresh(h)));
+    const processes = new Map<string, Service[] | null>();
+    const requested = (h: Host) =>
+      h.kind === "synology" && (processesFor === "*" || processesFor === h.id);
+    const samples = Promise.all(
+      list.map(async (host) => {
+        await this.refresh(host);
+        const slot = this.cache.get(host.id);
+        if (
+          host.kind === "synology" &&
+          requested(host) &&
+          slot?.device.status === "online"
+        ) {
+          const sample = slot.device;
+          const rows = await nasProcesses(host);
+          if (slot.device !== sample) return;
+          processes.set(host.id, rows);
+          slot.lastProcesses = rows ? { at: Date.now(), rows } : undefined;
+        }
+      }),
+    );
     // A host timing out must not delay the rest of the overview.
     await Promise.race([samples, delay(800)]);
     const at = Date.now();
     const devices = list.map((host) => {
-      const current = this.slot(host).device;
+      const { device: current, lastProcesses } = this.slot(host);
       const history = this.store(
         (db) => db.samples(host.id, range as Range, at),
         [],
       );
+      if (requested(host) && current.data && current.status === "online") {
+        const rows = processes.get(host.id);
+        // A slow refresh should not empty or reorder the table between samples.
+        const previous =
+          rows === undefined && lastProcesses && at - lastProcesses.at < 45000
+            ? lastProcesses.rows
+            : [];
+        const processStatus =
+          rows === undefined
+            ? "loading"
+            : rows === null
+              ? "unavailable"
+              : "ready";
+        return {
+          ...current,
+          history,
+          data: {
+            ...current.data,
+            processStatus,
+            services: [...current.data.services, ...(rows ?? previous)],
+          },
+        } satisfies Device;
+      }
       return { ...current, history };
     });
     const events = this.store(

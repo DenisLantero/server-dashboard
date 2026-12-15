@@ -86,7 +86,9 @@ export async function GET(request: NextRequest) {
     const params = request.nextUrl.searchParams;
     if (request.nextUrl.pathname === "/api/session") return json({ ok: true });
     if (request.nextUrl.pathname === "/api/fleet")
-      return json(await monitor().read(params.get("range")));
+      return json(
+        await monitor().read(params.get("range"), params.get("processes")),
+      );
     if (request.nextUrl.pathname === "/api/docker/logs")
       return json(
         await dockerLogs(params.get("device"), params.get("container")),

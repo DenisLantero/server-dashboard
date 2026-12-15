@@ -13,6 +13,8 @@ import {
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { collectMachine } from "../../src/lib/fleet/process";
 import {
   control,
   findServer,
@@ -160,6 +162,36 @@ test("systemd controls, config integrity and API authentication", async (t) => {
         200,
       );
       await waitState("active");
+      const sample = await collectMachine({
+        kind: "linux",
+        name: "Test",
+        id: "local",
+        checks: [],
+        docker: "off",
+        gateway: false,
+        restricted: false,
+      });
+      const reading = sample.services.find(
+        (s) => s.name === unit && s.scope === "user",
+      );
+      assert.equal(reading?.state, "running");
+      const controlGroup = sys(
+        "show",
+        unit,
+        "--property=ControlGroup",
+        "--value",
+      )
+        .toString()
+        .trim();
+      const dir = join("/sys/fs/cgroup", controlGroup);
+      if (controlGroup && existsSync(join(dir, "cpu.stat"))) {
+        assert.ok(
+          reading.cpu != null && reading.cpu >= 0 && reading.cpu <= 100,
+        );
+      }
+      if (controlGroup && existsSync(join(dir, "memory.current"))) {
+        assert.ok(reading.memory != null && reading.memory >= 0);
+      }
       // Journald ingestion can lag behind the service state transition.
       let logs = "";
       for (let attempt = 0; attempt < 50; attempt++) {

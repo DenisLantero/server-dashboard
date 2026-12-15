@@ -75,6 +75,17 @@ Confronta l’impronta della chiave host con quella mostrata dalla console del s
 
 Aggiungi la voce Linux di [hosts.example.json](../hosts.example.json) a `$data/hosts.json`. Allinea le porte a quelle di `policy.json`. Imposta `restricted` a `true`. Docker è disattivato per impostazione predefinita.
 
+### Aggiornare il lettore per i consumi
+
+Per aggiungere CPU e RAM alle unità systemd su un server già configurato, esegui questi comandi sul server Linux da una copia aggiornata dei sorgenti. La chiave SSH e la policy restano invariate.
+
+```bash
+reader="$HOME/.local/lib/serverspace-reader"
+install -m 600 scripts/probe.py "$reader/probe.next" && mv "$reader/probe.next" "$reader/probe.py"
+```
+
+In **Servizi → Consumi** scegli il dispositivo. Le letture richiedono l’accesso a `cpu.stat` o `memory.current` del gruppo di ciascuna unità su cgroup v2.
+
 ### Inventario Docker facoltativo
 
 1. Aggiorna insieme `probe.py` e `restricted.py` sul server Linux. Aggiungi `"dockerInventoryFrom": "192.168.1.20"` a `policy.json` usando lo stesso indirizzo sorgente di `from`.

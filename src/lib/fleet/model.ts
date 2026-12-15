@@ -64,8 +64,10 @@ export type Container = {
 export type Service = {
   name: string;
   description: string;
-  scope: "system" | "user" | "termux" | "dsm" | "tcp";
+  scope: "system" | "user" | "termux" | "dsm" | "dsm-process" | "tcp";
   state: "running" | "active" | "inactive" | "failed" | "pending" | "unknown";
+  cpu?: number | null;
+  memory?: number | null;
 };
 export type Volume = Capacity & { path: string; status: string | null };
 export type Measurements = {
@@ -91,6 +93,7 @@ export type Measurements = {
   temp: number | null;
   network: { rx: number; tx: number } | null;
   services: Service[];
+  processStatus?: "loading" | "ready" | "unavailable";
   containers: Container[];
   dockerCheck?: DockerCheck;
   dockerError: boolean;

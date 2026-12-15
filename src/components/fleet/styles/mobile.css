@@ -335,13 +335,13 @@
   }
   .service-options .segments {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1.16fr 1.1fr 1fr 0.75fr;
     width: 100%;
   }
   .service-options .segments > button {
-    padding-inline: 4px;
-    font-size: 0.811rem;
-    min-height: 38px;
+    padding-inline: 1px;
+    font-size: clamp(0.75rem, 3.45vw, 0.835rem);
+    min-height: 40px;
   }
   .service-device {
     padding-inline: 15px;

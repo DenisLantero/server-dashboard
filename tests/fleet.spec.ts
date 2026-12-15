@@ -301,6 +301,187 @@ test("services can be sorted, filtered and paged, and alerts lead to the right d
   await width(page);
 });
 
+test("per-service usage ranks the device, preserves the sort and separates missing readings from zero", async ({
+  page,
+}) => {
+  const state = await open(page);
+  const [tower, phone, nas] = state.fleet.devices;
+  const readings = tower.data!.services;
+  const worker = readings.find((s) => s.name === "mediastore.service")!;
+  Object.assign(worker, { cpu: 2.5, memory: 2 ** 30 });
+  readings.push(
+    {
+      name: "nginx.service",
+      scope: "system",
+      state: "running",
+      description: "Web server",
+      cpu: 35,
+      memory: 16 * 2 ** 20,
+    },
+    {
+      name: "unmeasured.service",
+      scope: "system",
+      state: "running",
+      description: "",
+      cpu: null,
+      memory: 112,
+    },
+    {
+      name: "idle.service",
+      scope: "system",
+      state: "running",
+      description: "",
+      cpu: 0,
+      memory: null,
+    },
+    {
+      name: "long-".repeat(26),
+      scope: "system",
+      state: "running",
+      description: "",
+      cpu: 0.03,
+      memory: 1000 * 2 ** 20,
+    },
+    ...Array.from({ length: 22 }, (_, i) => ({
+      name: "extra-" + i,
+      scope: "user" as const,
+      state: "running" as const,
+      description: "",
+      cpu: 1,
+      memory: 500 + i,
+    })),
+  );
+  Object.assign(readings[0], { cpu: 99, memory: 4 * 2 ** 30 });
+  Object.assign(readings[1], { cpu: 99, memory: 4 * 2 ** 30 });
+  phone.data!.services.push({
+    name: "phone-app",
+    scope: "termux",
+    state: "running",
+    description: "Processi visibili: 2",
+    cpu: 10,
+    memory: 250 * 2 ** 20,
+  });
+  nas.data!.services.push({
+    name: "postgres",
+    scope: "dsm-process",
+    state: "running",
+    description: "Processi DSM: 3",
+    cpu: 1.9,
+    memory: 10 * 2 ** 20,
+  });
+  await refresh(page);
+  await row(page, "Tower").click();
+  const table = page.getByRole("table", { name: "CPU e RAM" });
+  const rows = table.locator("tbody tr");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText("mediastore.service");
+  await expect(rows.first()).toContainText("1 GiB");
+  await expect(rows.first()).toContainText("2,5%");
+  await expect(rows.nth(1)).toContainText("<0,1%");
+  await expect(page.locator("th[aria-sort=descending]")).toHaveText("RAM");
+  await table.getByRole("button", { name: "Ordina per CPU" }).click();
+  await expect(rows.first()).toContainText("Nginx");
+  await page.getByRole("link", { name: "Vedi tutti (27)" }).click();
+  await expect(page.getByLabel("Filtra dispositivo")).toHaveValue("tower");
+  await expect(page.getByRole("radio", { name: "Consumi" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(rows).toHaveCount(25);
+  await expect(rows.first()).toContainText("Nginx");
+  await page.getByRole("button", { name: "Successiva" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.last()).toContainText("unmeasured");
+  await expect(rows.last()).toContainText("N/D");
+  await table.getByRole("button", { name: "Ordina per CPU" }).click();
+  await expect(rows.first()).toContainText("idle.service");
+  await expect(rows.first()).toContainText("0%");
+  await expect(rows.first()).toContainText("N/D");
+  const search = page.getByLabel("Cerca servizi o processi");
+  await search.fill("nginx");
+  await expect(rows).toHaveCount(1);
+  await search.fill("");
+  await expect(rows.first()).toContainText("idle.service");
+  await page.getByLabel("Filtra dispositivo").selectOption("phone");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("250 MiB");
+  await page.getByText("Come leggere i consumi").click();
+  await expect(page.getByText(/Solo processi visibili a Termux/)).toBeVisible();
+  await page.getByLabel("Filtra dispositivo").selectOption("archive");
+  await expect(rows.first()).toContainText("PostgreSQL");
+  await expect(page.getByText(/RAM privata/)).toBeVisible();
+  await page.getByLabel("Filtra dispositivo").selectOption("");
+  await table.getByRole("button", { name: "Ordina per RAM" }).click();
+  await expect(rows.first()).toContainText("Tower");
+  await expect(rows.nth(2)).toContainText("Telefono");
+  await expect(table).not.toContainText("Gateway USB");
+  await expect(table).not.toContainText("Worker");
+  await checkAccessibility(page);
+  for (const w of [740, 375, 320]) {
+    await page.setViewportSize({ width: w, height: 740 });
+    await width(page);
+    expect(
+      await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    expect(
+      await page
+        .locator(
+          ".service-usage th, .service-usage td, .service-options .segments button",
+        )
+        .evaluateAll((cells) =>
+          cells.every((el) => el.scrollWidth <= el.clientWidth + 1),
+        ),
+    ).toBe(true);
+  }
+  await page.getByLabel("Filtra dispositivo").selectOption("tower");
+  Object.assign(worker, { cpu: 2.5, memory: 1 });
+  await refresh(page);
+  await expect(rows.first()).toContainText("long-");
+  tower.status = "offline";
+  tower.data = null;
+  await refresh(page);
+  await expect(table).toHaveCount(0);
+  await expect(
+    page.getByText(/Servizi non disponibili per Tower/),
+  ).toBeVisible();
+});
+
+test("service readings are visible on favorites and an unavailable DSM process list leaves packages usable", async ({
+  page,
+}) => {
+  const state = await open(page, "/?view=services");
+  const [tower, , nas] = state.fleet.devices;
+  const worker = tower.data!.services.find(
+    (s) => s.name === "mediastore.service",
+  )!;
+  Object.assign(worker, { memory: 75 * 2 ** 20, cpu: 7.8 });
+  await refresh(page);
+  const card = page
+    .locator(".featured-service")
+    .filter({ hasText: "mediastore.service" });
+  await expect(card).toContainText("75 MiB");
+  await card.getByRole("button").click();
+  await page.getByRole("radio", { name: "Preferiti" }).click();
+  await expect(card).toContainText("7,8%");
+  await page.getByRole("radio", { name: "Tutti", exact: true }).click();
+  await expect(
+    page.locator(".service-row").filter({ hasText: "mediastore.service" }),
+  ).toContainText("75 MiB");
+  await page.getByLabel("Filtra dispositivo").selectOption("archive");
+  await page.getByRole("radio", { name: "Consumi" }).click();
+  nas.data!.processStatus = "loading";
+  await refresh(page);
+  await expect(page.getByText("Lettura dei processi DSM…")).toBeVisible();
+  nas.data!.processStatus = "unavailable";
+  await refresh(page);
+  await expect(
+    page.getByText("Consumi non disponibili per Archivio."),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: "Principali" }).click();
+  await expect(page.locator(".featured-service")).toContainText("Drive");
+  await checkAccessibility(page);
+});
+
 test("Docker search opens the full host and container identity and confirms only deliberate actions", async ({
   page,
 }) => {

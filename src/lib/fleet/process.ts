@@ -57,6 +57,8 @@ const response = z.object({
         name: text,
         description: text,
         scope: z.enum(["user", "system", "termux"]),
+        cpu: amount.max(100).nullish().catch(null),
+        memory: z.number().int().nonnegative().nullish().catch(null),
         state: z.enum([
           "running",
           "active",
@@ -148,6 +150,9 @@ export function execute(
           LC_ALL: "C",
           SYSTEMD_COLORS: "0",
           SYSTEMD_URLIFY: "0",
+          ...(host.kind === "android" && !host.ssh
+            ? { SERVERSPACE_PARENT_PID: String(process.pid) }
+            : {}),
         },
       },
       (err, stdout, stderr) => {

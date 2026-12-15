@@ -160,8 +160,66 @@ type DsmSession = {
   sid?: string;
   denied?: boolean;
   slow?: { at: number; hardware: Fields; storage: Fields; packages: Fields };
+  readProcesses?: () => Promise<Service[] | null>;
+  processes?: { at: number; result: Promise<Service[] | null> };
 };
 const sessions = new Map<string, DsmSession>();
+
+// DSM's Processes page uses tenths of a percent for CPU and KiB for
+// memory. Like Resource Monitor, subtract shared pages for private RAM.
+export function parseDsmProcesses(data: Fields): Service[] | null {
+  if (!Array.isArray(data.process)) return null;
+  const grouped = new Map<
+    string,
+    { cpu: number | null; memory: number | null; count: number }
+  >();
+  for (const entry of rows(data.process)) {
+    const name = entry.command;
+    // Accept short executable names only. Never return command lines or PIDs.
+    if (
+      typeof name !== "string" ||
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_+.:@-]{0,62}$/.test(name)
+    )
+      continue;
+    const cpu = num(entry.cpu);
+    const resident = num(entry.mem);
+    const shared = num(entry.mem_shared);
+    const memory =
+      resident !== null && shared !== null && resident >= shared
+        ? (resident - shared) * 1024
+        : null;
+    if (entry.status === "Z" || entry.status === "X" || (!resident && !cpu))
+      continue;
+    const group = grouped.get(name) ?? { cpu: 0, memory: 0, count: 0 };
+    group.cpu = cpu === null || group.cpu === null ? null : group.cpu + cpu;
+    group.memory =
+      memory === null || group.memory === null ? null : group.memory + memory;
+    group.count++;
+    grouped.set(name, group);
+  }
+  return Array.from(grouped, ([name, group]) => ({
+    name,
+    description: "Processi DSM: " + group.count,
+    scope: "dsm-process",
+    state: "running",
+    cpu: group.cpu !== null && group.cpu <= 1000 ? group.cpu / 10 : null,
+    memory: Number.isSafeInteger(group.memory) ? group.memory : null,
+  }));
+}
+
+// Keep the expensive process query out of unattended history collection.
+// Reuse the active pinned session and share the same request across viewers.
+export function nasProcesses(host: Nas): Promise<Service[] | null> {
+  const session = sessions.get(host.id);
+  if (!session?.readProcesses) return Promise.resolve(null);
+  if (!session.processes || Date.now() - session.processes.at > 30000) {
+    session.processes = {
+      at: Date.now(),
+      result: session.readProcesses().catch(() => null),
+    };
+  }
+  return session.processes.result;
+}
 
 // Trust only the installed NAS leaf certificate, including on self-signed LANs.
 // Node validates the chain and dates before the leaf check or any HTTP writes.
@@ -303,6 +361,8 @@ async function metrics(host: Nas): Promise<Measurements> {
         })),
   ]);
   session.slow = parts;
+  session.readProcesses = async () =>
+    parseDsmProcesses(await get("SYNO.Core.System.Process", "list"));
   return parseDsm(usage, info, parts.hardware, parts.storage, parts.packages);
 }
 

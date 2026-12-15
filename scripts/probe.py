@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections import Counter
+from collections import defaultdict
 from pathlib import Path
 
 
@@ -83,19 +83,100 @@ def volumes(android):
 
 def android_processes():
     # Android restricts /proc to this UID. Never read or transmit command arguments.
-    ticks, names = {}, Counter()
+    snapshot = {}
+    page_size = os.sysconf("SC_PAGE_SIZE")
+    probe = str(os.getpid())
+    parent = os.environ.get("SERVERSPACE_PARENT_PID")
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if p.stat().st_uid != os.getuid():
+            if p.name == probe or p.stat().st_uid != os.getuid():
                 continue
-            rest = read(p / "stat").rsplit(")", 1)[-1].split()
-            ticks[(p.name, rest[19])] = int(rest[11]) + int(rest[12])
-            name = read(p / "comm", 64)
-            if name:
-                names[name] += 1
+            # stat fields 14/15 are CPU ticks, 22 is the start time and 24 is RSS.
+            comm, _, fields = read(p / "stat").rpartition(")")
+            rest = fields.split()
+            name = comm.partition("(")[2].strip()[:64]
+            if not name or rest[0] == "Z":
+                continue
+            if p.name == parent and int(parent) == os.getppid():
+                name = "Serverspace"
+            ticks = int(rest[11]) + int(rest[12])
+            rss = int(rest[21]) * page_size
+            snapshot[(p.name, rest[19], name)] = (ticks, rss if rss >= 0 else None)
         except (OSError, IndexError, ValueError):
             pass
-    return ticks, names
+    return snapshot
+
+
+def cpu_share(delta, capacity):
+    if delta >= 0 and capacity > 0:
+        return round(min(100, delta * 100 / capacity), 2)
+
+
+def android_usage(previous, current, capacity):
+    # PID + start time prevents attributing a recycled PID to the old process.
+    by_name = defaultdict(list)
+    observed = []
+    for key, (ticks, rss) in current.items():
+        delta = ticks - previous[key][0] if key in previous else -1
+        if delta >= 0:
+            observed.append(delta)
+        by_name[key[2]].append((delta, rss))
+    rows = []
+    for name, group in sorted(by_name.items()):
+        row = service(name, "Processi visibili: %s" % len(group), "termux", "running")
+        deltas = [delta for delta, _ in group if delta >= 0]
+        row["cpu"] = cpu_share(sum(deltas), capacity) if deltas else None
+        sizes = [rss for _, rss in group]
+        row["memory"] = sum(sizes) if None not in sizes else None
+        rows.append(row)
+    return rows, cpu_share(sum(observed), capacity) if observed else None
+
+
+def unit_groups(rows, scope):
+    # Ask the right manager for its actual paths, including custom slices.
+    root = Path("/sys/fs/cgroup")
+    if not (root / "cgroup.controllers").is_file():
+        return {}
+    names = [row["name"] for row in rows
+             if row["scope"] == scope and row["state"] in ("running", "active")]
+    groups = {}
+    args = ["systemctl"] + (["--user"] if scope == "user" else [])
+    for start in range(0, len(names), 96):
+        batch = names[start:start + 96]
+        data = command(*args, "show", "--property=Id,ControlGroup", "--no-pager", "--", *batch)
+        for block in (data or "").split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            unit, group = fields.get("Id"), fields.get("ControlGroup", "")
+            if (unit not in batch or not group.startswith("/") or ".." in group.split("/")
+                    or Path(group).name != unit):
+                continue
+            groups[(scope, unit)] = root / group.lstrip("/")
+    return groups
+
+
+def group_cpu(path):
+    try:
+        identity = path.stat().st_ino
+        match = re.search(r"^usage_usec (\d+)$", read(path / "cpu.stat"), re.M)
+        if match:
+            return identity, int(match[1])
+    except OSError:
+        pass
+
+
+def unit_usage(rows, groups, previous, capacity):
+    for row in rows:
+        key = (row["scope"], row["name"])
+        path = groups.get(key)
+        if not path:
+            continue
+        current = group_cpu(path)
+        before = previous.get(key)
+        if before and current and before[0] == current[0]:
+            row["cpu"] = cpu_share(current[1] - before[1], capacity)
+        memory = read(path / "memory.current", 32)
+        if memory.isdecimal():
+            row["memory"] = int(memory)
 
 
 def cpu_times():
@@ -115,27 +196,28 @@ def network():
     return counters
 
 
-def usage(count, android):
+def usage(count, android, services, groups):
     start = time.monotonic()
     before = cpu_times()
-    old = android_processes()[0] if android and not before else None
     net = network()
+    old = android_processes() if android else {key: group_cpu(path) for key, path in groups.items()}
     time.sleep(0.42)
     after = cpu_times()
     end_net = network()
+    current = android_processes() if android else None
     duration = time.monotonic() - start
     cpu, rates = None, None
+    seconds = (count or 0) * duration
+    if android:
+        rows, cpu = android_usage(old, current, os.sysconf("SC_CLK_TCK") * seconds)
+        services.extend(rows)
+    else:
+        unit_usage(services, groups, old, 1_000_000 * seconds)
     if before and after:
         delta = [y - x for x, y in zip(before, after)]
         total = sum(delta)
         if total > 0 and min(delta) >= 0:
             cpu = 100 * (1 - (delta[3] + delta[4]) / total)
-    elif old and count:
-        current, _ = android_processes()
-        shared = current.keys() & old.keys()
-        if shared:
-            ticks = sum(current[k] - old[k] for k in shared)
-            cpu = 100 * ticks / (os.sysconf("SC_CLK_TCK") * count * duration)
     if net and net.keys() == end_net.keys():
         delta = [sum(end_net[k][i] - net[k][i] for k in net) for i in [0, 1]]
         if min(delta) >= 0:
@@ -169,20 +251,17 @@ def units(scope):
     return rows[:1200]
 
 
-def android_services(gateway):
-    _, names = android_processes()
-    rows = [service(name, "Processi visibili: %s" % count, "termux", "running")
-            for name, count in sorted(names.items())]
-    if gateway:
-        try:
-            data = json.loads(read(Path.home() / ".config/tenda-usb/status.json"))
-            fresh = -5 <= time.time() - data["time"] < 20
-            for key, name in (("active", "Gateway USB"), ("verified", "Tunnel VPN"),
-                              ("wired_apps", "Wired Termux"), ("nas_recent", "Heartbeat NAS")):
-                state = ("running" if data[key] else "failed") if fresh else "unknown"
-                rows.append(service(name, "Stato del gateway", "termux", state))
-        except (ValueError, KeyError, TypeError):
-            rows.append(service("Gateway USB", "Stato non disponibile", "termux", "unknown"))
+def gateway_checks():
+    rows = []
+    try:
+        data = json.loads(read(Path.home() / ".config/tenda-usb/status.json"))
+        fresh = -5 <= time.time() - data["time"] < 20
+        for key, name in (("active", "Gateway USB"), ("verified", "Tunnel VPN"),
+                          ("wired_apps", "Wired Termux"), ("nas_recent", "Heartbeat NAS")):
+            state = ("running" if data[key] else "failed") if fresh else "unknown"
+            rows.append(service(name, "Stato del gateway", "termux", state))
+    except (ValueError, KeyError, TypeError):
+        rows.append(service("Gateway USB", "Stato non disponibile", "termux", "unknown"))
     return rows
 
 
@@ -277,20 +356,26 @@ def collect(android, with_docker, gateway, ports, local_only=False):
     count = os.cpu_count()
     notes = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        sample = pool.submit(usage, count, android)
         containers = pool.submit(docker, local_only) if with_docker else None
         checks = [pool.submit(port_open, port) for port in ports]
-        if android:
-            services = android_services(gateway)
-        else:
-            services = []
-            for scope, rows in zip(("system", "user"), pool.map(units, ("system", "user"))):
+        services, groups = [], {}
+        if not android:
+            scopes = ("system", "user")
+            for scope, rows in zip(scopes, pool.map(units, scopes)):
                 if rows is None:
                     notes.append("Unità systemd non accessibili (%s)." % scope)
                 else:
                     services.extend(rows)
+            for found in pool.map(lambda s: unit_groups(services, s), scopes):
+                groups.update(found)
+            # This parent also accounts for the user services listed below it.
+            if any(scope == "user" for scope, _ in groups):
+                groups.pop(("system", "user@%s.service" % os.getuid()), None)
+        sample = pool.submit(usage, count, android, services, groups)
         ram, swap = memory()
         cpu, cpu_scope, net = sample.result()
+        if android and gateway:
+            services.extend(gateway_checks())
         if cpu_scope == "termux":
             notes.append("La CPU misura solo i processi visibili a Termux, su tutti i core.")
         disk = volumes(android)

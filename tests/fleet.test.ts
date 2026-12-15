@@ -297,6 +297,31 @@ test("slow and denied hosts are isolated, samples are shared, games are scoped a
   const sample = {
     ...emptyMeasurements(),
     cpu: 22,
+    services: [
+      {
+        name: "agent.service",
+        description: "agent",
+        scope: "system",
+        state: "running",
+        cpu: 1.75,
+        memory: 4096,
+        command: "unexpected",
+      },
+      {
+        name: "partial.service",
+        description: "partial",
+        scope: "user",
+        state: "running",
+        cpu: -5,
+        memory: 0,
+      },
+      {
+        name: "old.service",
+        description: "old",
+        scope: "user",
+        state: "inactive",
+      },
+    ],
     portNumbers: [22],
     ports: [true],
     unexpected: "not in the response",
@@ -351,6 +376,11 @@ test("slow and denied hosts are isolated, samples are shared, games are scoped a
   );
   assert.equal(first.devices[0].data?.services[0].state, "running");
   assert.equal(first.devices[0].data?.services[1].state, "unknown");
+  assert.equal(first.devices[0].data?.services[2].cpu, 1.75);
+  assert.equal(first.devices[0].data?.services[2].memory, 4096);
+  assert.equal(first.devices[0].data?.services[3].cpu, null);
+  assert.equal(first.devices[0].data?.services[3].memory, 0);
+  assert.equal(first.devices[0].data?.services[4].cpu, undefined);
   assert.ok(
     first.devices[0].data?.notes.some((text) => text.includes("policy.json")),
   );
