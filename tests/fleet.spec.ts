@@ -75,6 +75,10 @@ async function width(page: Page) {
   ).toBe(true);
 }
 async function checkAccessibility(page: Page) {
+  // Axe includes the dialog's current opacity when calculating text contrast.
+  for (const dialog of await page.getByRole("dialog").all()) {
+    await expect(dialog).toHaveCSS("opacity", "1");
+  }
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
