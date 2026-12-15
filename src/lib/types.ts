@@ -1,4 +1,5 @@
 export type ServerInfo = {
+  device?: string;
   id: string;
   name: string;
   description: string;
@@ -10,6 +11,11 @@ export type ServerInfo = {
   enabled: boolean;
   canEnable: boolean;
   loaded: boolean;
+};
+export type GameCatalog = {
+  servers: ServerInfo[];
+  warnings: string[];
+  unavailable: string[];
 };
 export type ConfigFile = { text: string; revision: string; editable: boolean };
 export type Action = "start" | "stop" | "restart" | "enable" | "disable";

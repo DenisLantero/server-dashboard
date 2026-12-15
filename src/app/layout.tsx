@@ -1,8 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+export const viewport: Viewport = {
+  themeColor: "#101014",
+  viewportFit: "cover",
+};
 export const metadata: Metadata = {
-  title: "Serverspace · I tuoi server",
-  description: "La tua dashboard personale per i server di gioco.",
+  title: "Serverspace · Rete locale",
+  description: "Risorse, container e servizi della rete locale.",
+  appleWebApp: {
+    capable: true,
+    title: "Serverspace",
+    statusBarStyle: "black-translucent",
+  },
   robots: { index: false, follow: false },
 };
 export default function RootLayout({

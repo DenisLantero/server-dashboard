@@ -11,9 +11,12 @@ export async function api<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  const deadline = AbortSignal.timeout(
+    path.startsWith("/api/fleet") ? 12000 : body ? 65000 : 30000,
+  );
   const response = await fetch(path, {
     cache: "no-store",
-    signal,
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     ...(body === undefined
       ? {}
       : {

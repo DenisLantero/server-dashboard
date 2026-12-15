@@ -28,7 +28,7 @@ export function Feedback({
   );
 }
 export function ServerIcon({ id }: { id: string }) {
-  const Icon = id === "minecraft" ? Box : Gamepad2;
+  const Icon = id.split("~").pop() === "minecraft" ? Box : Gamepad2;
   return (
     <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-muted-foreground">
       <Icon className="size-5" strokeWidth={1.5} />

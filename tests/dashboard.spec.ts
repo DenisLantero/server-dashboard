@@ -7,13 +7,12 @@ async function mockDashboard(page: Page, servers?: ServerInfo[]) {
     unavailable: false,
     conflict: false,
     actionError: false,
+    offlineSources: [] as string[],
     delayState: false,
     logText: "2026-09-16T20:00:00+0200 Server ready\n",
     logStatus: 200,
     logRequests: 0,
-    resourceRequests: 0,
-    resourceStatus: 200,
-    cpuPercent: 25,
+
     text: "difficulty=normal\n",
     actions: [] as { id: string; action: string }[],
     servers: servers ?? [
@@ -49,22 +48,26 @@ async function mockDashboard(page: Page, servers?: ServerInfo[]) {
       state.authenticated = false;
       return reply({ ok: true });
     }
+    if (path === "/api/session") return reply({ ok: true });
+    if (path === "/api/fleet")
+      return reply({
+        at: Date.now(),
+        devices: [],
+        events: [],
+        historyError: false,
+      });
     if (path === "/api/servers")
       return state.unavailable
         ? reply({ error: "Non disponibile" }, 503)
-        : reply(state.servers);
-    if (path === "/api/resources") {
-      state.resourceRequests++;
-      return state.resourceStatus === 200
-        ? reply({
-            cpuPercent: state.cpuPercent,
-            cpuCount: 8,
-            memory: { used: 8 * 2 ** 30, total: 32 * 2 ** 30 },
-            disk: { used: 100 * 2 ** 30, total: 500 * 2 ** 30 },
-            uptimeSeconds: 90000,
-          })
-        : reply({ error: "Unavailable" }, state.resourceStatus);
-    }
+        : reply({
+            servers: state.servers.filter(
+              (s) => !state.offlineSources.includes(s.id.split("~")[0]),
+            ),
+            warnings: state.offlineSources.map(
+              (id) => id + " · Dashboard di gioco non raggiungibile.",
+            ),
+            unavailable: state.offlineSources,
+          });
     if (path === "/api/logs") {
       state.logRequests++;
       expect(new URL(request.url()).searchParams.get("id")).toBe("minecraft");
@@ -111,11 +114,11 @@ async function mockDashboard(page: Page, servers?: ServerInfo[]) {
   return state;
 }
 async function login(page: Page) {
-  await page.goto("/");
+  await page.goto("/?view=games");
   await page.getByLabel("Password della dashboard").fill("test-password");
   await page.getByRole("button", { name: "Accedi", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Server", exact: true }),
+    page.getByRole("heading", { name: "Server di gioco", exact: true }),
   ).toBeVisible();
 }
 
@@ -129,7 +132,7 @@ async function openDetail(page: Page) {
 
 test("login errors, empty state and logout", async ({ page }) => {
   await mockDashboard(page, []);
-  await page.goto("/");
+  await page.goto("/?view=games");
   await page.getByLabel("Password della dashboard").fill("wrong");
   await page.getByRole("button", { name: "Accedi", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
@@ -379,7 +382,7 @@ test("overview separates status from controls and routes to server details", asy
     page.getByRole("tab", { name: "Configurazione", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.getByRole("link", { name: "Tutti i server", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?view=games$/);
 });
 
 test("commands display progress until confirmed and success feedback expires", async ({
@@ -444,7 +447,7 @@ test("direct detail login, missing server and unsaved navigation guard", async (
   await expect(page).toHaveURL(/\/servers\/minecraft$/);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("link", { name: "Tutti i server", exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?view=games$/);
   await page.goto("/servers/missing");
   await expect(
     page.getByRole("heading", { name: "Server non trovato" }),
@@ -471,39 +474,43 @@ test("unconfirmed command times out without falsely reporting success", async ({
   ).not.toBeVisible();
 });
 
-test("host resources refresh only in overview and recover from errors", async ({
+test("an unreachable game host keeps its own stale rows but cannot confirm a stop", async ({
   page,
 }) => {
+  await page.clock.install();
   const state = await mockDashboard(page);
+  state.servers[0] = {
+    ...state.servers[0],
+    id: "tower~minecraft",
+    device: "Giochi",
+    state: "active",
+  };
+  state.servers.push({
+    ...state.servers[0],
+    id: "mini~minecraft",
+    name: "Secondo",
+  });
   await login(page);
-  const panel = page.getByRole("region", { name: "Risorse della macchina" });
-  await expect(panel.getByText("25%", { exact: true })).toBeVisible();
-  await expect(panel.getByText("8 / 32 GiB", { exact: true })).toBeVisible();
-  await expect(panel.getByText("100 / 500 GiB", { exact: true })).toBeVisible();
-  await expect(panel.getByText("1 g 1 h 0 min", { exact: true })).toBeVisible();
-  state.resourceStatus = 503;
-  await expect(panel.getByRole("status")).toContainText(
-    "Metriche non disponibili",
-    { timeout: 10_000 },
-  );
-  await expect(panel.getByText("25%", { exact: true })).not.toBeVisible();
-  state.resourceStatus = 200;
-  state.cpuPercent = 40;
-  await expect(panel.getByText("40%", { exact: true })).toBeVisible({
-    timeout: 10_000,
-  });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await page.screenshot({
-    path: test.info().outputPath("resources.png"),
-    fullPage: true,
-  });
-  await openDetail(page);
-  const count = state.resourceRequests;
-  await page.waitForTimeout(4500);
-  expect(state.resourceRequests).toBe(count);
-  await expect(panel).not.toBeVisible();
+  const main = page.getByRole("listitem", { name: "Minecraft" });
+  await main.getByRole("button", { name: "Arresta" }).click();
+  state.offlineSources = ["tower"];
+  await page.clock.fastForward(5000);
+  await expect(page.getByRole("alertdialog")).toContainText("Stato cambiato");
+  await expect(page.getByRole("button", { name: "Conferma" })).toBeDisabled();
+  await page.getByRole("button", { name: "Annulla" }).click();
+  await expect(main.getByRole("button", { name: "Arresta" })).toBeDisabled();
+  await expect(
+    page
+      .getByRole("listitem", { name: "Secondo" })
+      .getByRole("button", { name: "Arresta" }),
+  ).toBeEnabled();
+  state.offlineSources = [];
+  await page.clock.fastForward(5000);
+  await expect(main.getByRole("button", { name: "Arresta" })).toBeEnabled();
+  expect(state.actions).toHaveLength(0);
+  await page.goto("/?view=games&host=tower");
+  await expect(page.getByRole("heading", { name: "Minecraft" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Secondo" }),
+  ).not.toBeVisible();
 });

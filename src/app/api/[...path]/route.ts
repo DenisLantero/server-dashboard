@@ -1,3 +1,6 @@
+import { listGames, gameRequest, remoteGame } from "@/lib/fleet/games";
+import { monitor } from "@/lib/fleet/monitor";
+import { dockerAction, dockerLogs } from "@/lib/fleet/docker";
 import { readHostResources } from "@/lib/host-resources";
 import { readLogs } from "@/lib/logs";
 import { NextRequest, NextResponse } from "next/server";
@@ -8,8 +11,6 @@ import {
   ApiError,
   control,
   dataDir,
-  definitions,
-  inspect,
   readConfig,
   writeConfig,
 } from "@/lib/control";
@@ -68,7 +69,7 @@ function errorResponse(error: unknown) {
     return json({ error: error.message }, error.status);
   console.error(
     "Dashboard request failed:",
-    error instanceof Error ? error.message : "Unknown error",
+    error instanceof Error ? error.name : "Unknown error",
   );
   return json(
     {
@@ -81,18 +82,33 @@ function errorResponse(error: unknown) {
 export async function GET(request: NextRequest) {
   try {
     authenticated(request);
+    const params = request.nextUrl.searchParams;
+    if (request.nextUrl.pathname === "/api/session") return json({ ok: true });
+    if (request.nextUrl.pathname === "/api/fleet")
+      return json(await monitor().read(params.get("range")));
+    if (request.nextUrl.pathname === "/api/docker/logs")
+      return json(
+        await dockerLogs(params.get("device"), params.get("container")),
+      );
     if (request.nextUrl.pathname === "/api/resources")
       return json(await readHostResources());
-    if (request.nextUrl.pathname === "/api/servers")
-      return json(await Promise.all((await definitions()).map(inspect)));
+    if (request.nextUrl.pathname === "/api/servers") {
+      const games = await listGames(params.get("local") === "1");
+      return json(params.has("details") ? games : games.servers);
+    }
+    const id = params.get("id");
     if (request.nextUrl.pathname === "/api/logs")
-      return json(await readLogs(request.nextUrl.searchParams.get("id")));
+      return json(
+        remoteGame(id) ? await gameRequest("logs", id) : await readLogs(id),
+      );
     if (request.nextUrl.pathname === "/api/config") {
       const index = request.nextUrl.searchParams.get("file");
       if (index === null || !/^\d+$/.test(index))
         throw new ApiError("File non valido.");
       return json(
-        await readConfig(request.nextUrl.searchParams.get("id"), Number(index)),
+        remoteGame(id)
+          ? await gameRequest("config", id, { file: index })
+          : await readConfig(id, Number(index)),
       );
     }
     return json({ error: "Non trovato." }, 404);
@@ -148,6 +164,18 @@ export async function POST(request: NextRequest) {
       });
       return response;
     }
+    if (path === "/api/docker/action") return json(await dockerAction(data));
+    if (
+      (path === "/api/config" || path === "/api/action") &&
+      remoteGame(data.id)
+    )
+      return json(
+        await gameRequest(
+          path === "/api/config" ? "config" : "action",
+          data.id,
+          { body: data },
+        ),
+      );
     if (path === "/api/action") await control(data.id, data.action);
     else if (path === "/api/config")
       await writeConfig(data.id, data.file, data.text, data.revision);

@@ -9,6 +9,8 @@ const hostname = process.env.LISTEN_HOST || "0.0.0.0";
 const directory =
   process.env.DASHBOARD_DATA_DIR ||
   join(homedir(), ".local/share/server-dashboard");
+process.env.SERVERS_SPACE_COLLECT =
+  process.env.DASHBOARD_COLLECT === "0" ? "0" : "1";
 const app = next({
   dev: process.env.NODE_ENV !== "production",
   hostname,

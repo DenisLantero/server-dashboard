@@ -35,7 +35,7 @@ export function ServerDetail({
   return (
     <>
       <Link
-        href="/"
+        href="/?view=games"
         onClick={guardNavigation}
         className="mb-7 inline-flex min-h-10 items-center gap-2 rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
@@ -50,6 +50,7 @@ export function ServerDetail({
               {server.name}
             </h1>
             <p className="mt-2 max-w-prose break-words text-sm text-muted-foreground">
+              {server.device && server.device + " · "}
               {server.description}
             </p>
           </div>
@@ -97,7 +98,11 @@ export function ServerDetail({
           value="logs"
           className="focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <ServerLogViewer serverId={server.id} serverName={server.name} />
+          <ServerLogViewer
+            serverId={server.id}
+            serverName={server.name}
+            onExpired={dashboard.expire}
+          />
         </Tabs.Content>
         <Tabs.Content
           value="settings"
@@ -151,7 +156,9 @@ export function ServerDetail({
                 <Button
                   key={index}
                   variant="ghost"
-                  disabled={controls.disabled || pending !== null}
+                  disabled={
+                    controls.disabled || pending !== null || !server.loaded
+                  }
                   onClick={() => void dashboard.openFile(server, index)}
                   className="h-auto min-h-14 w-full justify-start gap-3 rounded-none px-2 text-left font-normal"
                 >
@@ -179,6 +186,7 @@ export function ServerDetail({
             <ConfigEditor
               editor={dashboard.editor}
               saving={dashboard.saving}
+              blocked={connectionError || !server.loaded || pending !== null}
               error={dashboard.editorError}
               onClose={dashboard.closeEditor}
               onSave={dashboard.saveFile}

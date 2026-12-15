@@ -1,0 +1,122 @@
+.finder {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.finder-input {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.finder-input > svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+}
+.finder-input input {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding-inline: 0;
+  color: var(--foreground);
+}
+.results {
+  max-height: 55dvh;
+  padding: 7px;
+  overflow: auto;
+}
+.results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 7px;
+}
+.results button small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.results button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--low);
+  flex: none;
+}
+.results button[aria-selected="true"] {
+  background: var(--selected);
+}
+.login-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+.login-content {
+  max-width: 350px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-block: 30px 11vh;
+}
+.login-content .brand {
+  margin-bottom: 8px;
+}
+.login-content h1 {
+  font-size: 1.58rem;
+}
+.login-content small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.login-content small svg {
+  height: 15px;
+  width: 15px;
+}
+.password-field {
+  position: relative;
+}
+.password-field input {
+  height: 45px;
+  padding: 0 42px 0 12px;
+}
+.login-content [data-slot="field-group"] {
+  gap: 20px;
+}
+.phone-access {
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  max-width: min(390px, calc(100vw - 32px));
+  padding: 22px;
+  gap: 17px;
+}
+.phone-qr {
+  width: min(230px, 100%);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 12px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.copy-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.copy-link code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-size: 0.81rem;
+}
+.phone-access .footnote {
+  text-align: center;
+}

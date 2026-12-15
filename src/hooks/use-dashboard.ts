@@ -2,12 +2,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, RequestError } from "@/lib/api-client";
 import { actionCompleted, type PendingAction } from "@/lib/server-state";
-import type { Action, ConfigFile, ServerInfo } from "@/lib/types";
+import type { Action, ConfigFile, GameCatalog, ServerInfo } from "@/lib/types";
 import type { Editor } from "@/components/dashboard/config-editor";
 export type Notice = { text: string; error: boolean; id?: string };
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Connessione non disponibile.";
-export function useDashboard() {
+export function useDashboard(withGames = true) {
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [unavailable, setUnavailable] = useState<string[]>([]);
+  const [gamesLoaded, setGamesLoaded] = useState(false);
   const [servers, setServers] = useState<ServerInfo[]>([]);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
@@ -35,14 +38,55 @@ export function useDashboard() {
     const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [notice]);
+  const expire = useCallback(() => {
+    requestVersion.current++;
+    waiting.current = null;
+    setPending(null);
+    setConfirmation(null);
+    setNotice(null);
+    setAuthenticated(false);
+    setConnectionError(false);
+    setLoginError("");
+    setPassword("");
+    setServers([]);
+    setEditor(null);
+    setWarnings([]);
+    setUnavailable([]);
+    setGamesLoaded(false);
+  }, []);
   const refresh = useCallback(async () => {
     if (refreshing.current) return;
     refreshing.current = true;
     const version = requestVersion.current;
     try {
-      const data = await api<ServerInfo[]>("/api/servers");
+      if (!withGames && !waiting.current) {
+        await api("/api/session");
+        if (version === requestVersion.current) {
+          setAuthenticated(true);
+          setConnectionError(false);
+        }
+        return;
+      }
+      const result = await api<GameCatalog>("/api/servers?details=1");
       if (version !== requestVersion.current) return;
-      setServers(data);
+      const data = result.servers;
+      setWarnings(result.warnings);
+      setUnavailable(result.unavailable);
+      setGamesLoaded(true);
+      // Keep stale rows and dirty editors attached to their stable source ID,
+      // even when two hosts share a display name.
+      setServers((previous) => [
+        ...data,
+        ...previous
+          .filter((s) => {
+            const source = s.id.includes("~") ? s.id.split("~")[0] : "";
+            return (
+              result.unavailable.includes(source) &&
+              !data.some((next) => next.id === s.id)
+            );
+          })
+          .map((s) => ({ ...s, loaded: false, canEnable: false })),
+      ]);
       const command = waiting.current;
       if (command) {
         const server = data.find((item) => item.id === command.id);
@@ -72,28 +116,28 @@ export function useDashboard() {
     } catch (error) {
       if (version !== requestVersion.current) return;
       if (error instanceof RequestError && error.status === 401) {
-        waiting.current = null;
-        setPending(null);
-        setConfirmation(null);
-        setNotice(null);
-        setAuthenticated(false);
-        setServers([]);
-        setEditor(null);
+        expire();
       } else {
         setConnectionError(true);
       }
     } finally {
       refreshing.current = false;
     }
-  }, []);
+  }, [expire, withGames]);
   useEffect(() => {
+    if (authenticated === false) return;
     const initial = setTimeout(() => void refresh(), 0);
-    const interval = setInterval(() => void refresh(), 4000);
+    const interval = setInterval(
+      () => {
+        if (!document.hidden || waiting.current) void refresh();
+      },
+      withGames ? 4000 : 30000,
+    );
     return () => {
       clearTimeout(initial);
       clearInterval(interval);
     };
-  }, [refresh]);
+  }, [refresh, withGames, authenticated]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -116,7 +160,8 @@ export function useDashboard() {
     } catch (error) {
       setPending(null);
       waiting.current = null;
-      notify(message(error), true, server.id);
+      if (error instanceof RequestError && error.status === 401) expire();
+      else notify(message(error), true, server.id);
     }
   }
   async function openFile(server: ServerInfo, file: number) {
@@ -138,7 +183,8 @@ export function useDashboard() {
       });
       setEditorError("");
     } catch (error) {
-      notify(message(error), true, server.id);
+      if (error instanceof RequestError && error.status === 401) expire();
+      else notify(message(error), true, server.id);
     } finally {
       setFileBusy(false);
     }
@@ -163,7 +209,8 @@ export function useDashboard() {
       setEditor(null);
       notify("Configurazione salvata. Backup creato.", false, editor.id);
     } catch (error) {
-      setEditorError(message(error));
+      if (error instanceof RequestError && error.status === 401) expire();
+      else setEditorError(message(error));
     } finally {
       setSaving(false);
     }
@@ -183,7 +230,7 @@ export function useDashboard() {
       await api("/api/login", { password });
       setPassword("");
       requestVersion.current++;
-      await refresh();
+      setAuthenticated(true);
     } catch (error) {
       setLoginError(message(error));
     } finally {
@@ -194,19 +241,17 @@ export function useDashboard() {
     if (!canLeave()) return;
     try {
       await api("/api/logout", {});
-      requestVersion.current++;
-      waiting.current = null;
-      setPending(null);
-      setAuthenticated(false);
-      setServers([]);
-      setEditor(null);
-      setConfirmation(null);
-      setNotice(null);
+      expire();
     } catch (error) {
-      notify(message(error), true);
+      if (error instanceof RequestError && error.status === 401) expire();
+      else notify(message(error), true);
     }
   }
   return {
+    expire,
+    warnings,
+    unavailable,
+    gamesLoaded,
     servers,
     authenticated,
     password,
