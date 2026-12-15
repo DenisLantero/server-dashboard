@@ -127,13 +127,12 @@ systemctl --user enable --now server-dashboard.service
 
 Per avviare i servizi utente prima del login, un amministratore può abilitare il linger con `loginctl enable-linger "$USER"`.
 
-**Hosting su Android** richiede una verifica separata. Il supporto al monitoraggio via Termux è indipendente dall’esecuzione di Next.js sul telefono.
+Per ospitare Serverspace su **Android**, segui la [guida per Termux](deploy/termux/README.md).
+Il telefono gestisce HTTPS, accesso, letture e storico anche con i dispositivi remoti spenti.
+Per aprire la dashboard da altri dispositivi serve un collegamento HTTPS dalla LAN al server locale del telefono.
 
-1. Prova la build e `node:sqlite` in un ambiente Linux ARM64 compatibile con il telefono.
-2. Verifica dal telefono gli accessi a ogni dispositivo. Prepara una nuova chiave limitata al suo indirizzo sorgente.
-3. Configura la lettura fisica di Android tramite Termux. Un ambiente virtuale può riportare le proprie risorse.
-4. Verifica HTTPS dalla rete locale, anche con schermo spento e dopo un riavvio.
-5. Prima di trasferire lo storico ferma il processo e usa un backup SQLite coerente. Evita due raccoglitori attivi sugli stessi dispositivi.
+Per trasferire lo storico, arresta il vecchio processo e crea un backup coerente di SQLite.
+Usa gli stessi ID per conservare i grafici. Conserva una copia del database prima di cambiare versione.
 
 ## Verifica delle modifiche
 

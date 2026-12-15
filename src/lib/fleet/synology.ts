@@ -5,6 +5,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
 import { ApiError, dataDir } from "../control";
+import { dsmCredentials, startupSecrets } from "../startup-secrets.mjs";
 import type { Nas } from "./config";
 import { emptyMeasurements, type Measurements, type Service } from "./model";
 
@@ -154,10 +155,6 @@ const reply = z.object({
   data: z.unknown().optional(),
   error: z.object({ code: z.number() }).optional(),
 });
-const creds = z.strictObject({
-  account: z.string().min(1).max(128),
-  password: z.string().min(1).max(1024),
-});
 type DsmSession = {
   key: string;
   sid?: string;
@@ -220,18 +217,29 @@ function transport(host: Nas, ca: Buffer) {
     });
 }
 
-async function metrics(host: Nas): Promise<Measurements> {
+async function credentials(host: Nas) {
+  const injected = startupSecrets();
+  if (injected) {
+    const entry = injected.dsm.get(host.id);
+    if (!entry)
+      throw new ApiError("Accesso DSM da configurare per leggere le risorse.");
+    return entry;
+  }
   const path = join(dataDir(), host.id + ".dsm.json");
   const meta = await stat(path).catch(() => null);
   if (!meta)
     throw new ApiError("Accesso DSM da configurare per leggere le risorse.");
   if (meta.mode & 0o077)
     throw new ApiError("Limita i permessi del file di accesso DSM a 600.");
+  return dsmCredentials.parse(JSON.parse(await readFile(path, "utf8")));
+}
+
+async function metrics(host: Nas): Promise<Measurements> {
+  const secret = await credentials(host);
   const ca = await readFile(join(dataDir(), host.id + ".pem")).catch(
     () => null,
   );
   if (!ca) throw new ApiError("Certificato DSM mancante.");
-  const secret = creds.parse(JSON.parse(await readFile(path, "utf8")));
   const key = createHash("sha256")
     .update(ca)
     .update(JSON.stringify([host.address, host.port, secret]))

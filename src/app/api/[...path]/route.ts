@@ -3,6 +3,7 @@ import { monitor } from "@/lib/fleet/monitor";
 import { dockerAction, dockerLogs } from "@/lib/fleet/docker";
 import { readHostResources } from "@/lib/host-resources";
 import { readLogs } from "@/lib/logs";
+import { startupSecrets } from "@/lib/startup-secrets.mjs";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -124,14 +125,19 @@ export async function POST(request: NextRequest) {
       failures = failures.filter((t) => t > Date.now() - 60000);
       if (failures.length >= 15)
         throw new ApiError("Troppi tentativi. Riprova tra un minuto.", 429);
-      const password = (
-        await readFile(join(dataDir(), "password"), "utf8")
-      ).trim();
       const hash = (text: string) => createHash("sha256").update(text).digest();
+      const injected = startupSecrets();
+      const password = injected
+        ? null
+        : (await readFile(join(dataDir(), "password"), "utf8")).trim();
+      const expected = injected
+        ? Buffer.from(injected.loginDigest, "hex")
+        : password && hash(password);
       if (
-        !password ||
+        !expected ||
         typeof data.password !== "string" ||
-        !timingSafeEqual(hash(password), hash(data.password))
+        !data.password ||
+        !timingSafeEqual(expected, hash(data.password))
       ) {
         failures.push(Date.now());
         throw new ApiError("Password errata.", 401);

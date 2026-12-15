@@ -54,6 +54,8 @@ ssh_config
 .session
 policy.json
 monitor.sqlite*
+credentials.sealed
+dashboard-keys.jar
 __pycache__/
 /test-results/
 /playwright-report/

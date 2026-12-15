@@ -200,6 +200,7 @@ export function Overview({
 }) {
   const online = fleet.devices.filter((d) => d.status === "online").length;
   const partial = fleet.devices.filter((d) => d.status === "partial").length;
+  const dockerConfigured = fleet.devices.some((d) => d.docker !== "off");
   const containers = allContainers(fleet.devices).filter(({ item }) =>
     isRunning(item),
   );
@@ -215,10 +216,12 @@ export function Overview({
             {online} di {fleet.devices.length} online
             {partial > 0 && " · " + partial + " con dati parziali"}
           </span>
-          <Link href="/?view=docker&state=running">
-            {containers.length} container{" "}
-            {containers.length === 1 ? "attivo" : "attivi"}
-          </Link>
+          {dockerConfigured && (
+            <Link href="/?view=docker&state=running">
+              {containers.length} container{" "}
+              {containers.length === 1 ? "attivo" : "attivi"}
+            </Link>
+          )}
           <Link href="/?view=services&state=running&source=services">
             {services} {services === 1 ? "servizio attivo" : "servizi attivi"}
           </Link>
@@ -254,7 +257,7 @@ export function Overview({
         <UsageChart devices={fleet.devices} controller={controller} />
         <Checks fleet={fleet} />
       </div>
-      {!!fleet.devices.some((d) => d.docker !== "off") && (
+      {dockerConfigured && (
         <section className="surface preview-list">
           <div className="panel-title">
             <h2>Container in esecuzione</h2>

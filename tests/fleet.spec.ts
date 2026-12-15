@@ -117,6 +117,34 @@ test("overview totals use the same service and check scopes as their links", asy
   await width(page);
 });
 
+test("the local phone stays usable with no Docker hosts and both remotes offline", async ({
+  page,
+}) => {
+  const state = await open(page);
+  state.fleet.devices = state.fleet.devices.slice(0, 3);
+  for (const host of state.fleet.devices) {
+    host.docker = "off";
+    host.local = host.kind === "android";
+    if (!host.local) {
+      host.status = "offline";
+      host.data = null;
+      host.error = "Dispositivo non raggiungibile.";
+    }
+  }
+  await refresh(page);
+  await expect(page.getByText("1 di 3 online")).toBeVisible();
+  await expect(page.locator(".summary")).not.toContainText("container");
+  await expect(row(page, "Tower")).toContainText("Offline");
+  await expect(row(page, "Archivio")).toContainText("Offline");
+  await expect(row(page, "Telefono")).toContainText("Online");
+  await row(page, "Telefono").click();
+  await expect(page.getByText("CPU Termux", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("slider", { name: "Esplora storico CPU" }),
+  ).toBeVisible();
+  await width(page);
+});
+
 test("device details and global search expose storage, CPU scope and source-specific services", async ({
   page,
 }) => {
