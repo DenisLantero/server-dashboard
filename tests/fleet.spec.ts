@@ -500,6 +500,69 @@ test("Docker separates missing engines, restricted hosts, offline devices, empty
   expect(state.commands).toHaveLength(0);
 });
 
+test("the Android client avoids nested installs and supports WebViews without AbortSignal.any", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      value: navigator.userAgent + " ServerspaceAndroid/1",
+    });
+    Object.defineProperty(AbortSignal, "any", { value: undefined });
+  });
+  await open(page, "/?install=1");
+  await expect(page.locator("a.device-row").first()).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Installa app", exact: true }),
+  ).toHaveCount(0);
+  await nav(page, "Servizi").click();
+  await expect(
+    page.getByRole("heading", { name: "Servizi", exact: true }),
+  ).toBeVisible();
+});
+
+test("Android offers the APK when Chrome only offers shortcuts and the package exists", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    });
+  });
+  const digest = "f1".repeat(32);
+  await page.route("**/serverspace.apk", (route) => {
+    expect(route.request().method()).toBe("HEAD");
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "X-APK-SHA256": digest,
+        "Content-Type": "application/vnd.android.package-archive",
+      },
+    });
+  });
+  await page.goto("/?install=1");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  const link = dialog.getByRole("link", { name: "Scarica l’app Android" });
+  if (info.project.name === "mobile") {
+    await expect(link).toHaveAttribute("href", "/serverspace.apk");
+    await expect(link).toHaveAttribute("download", "serverspace.apk");
+    await expect(dialog).toContainText("scorciatoia");
+    await dialog.getByText("Verifica il file APK").click();
+    await expect(dialog.locator("code")).toHaveText(digest);
+    await width(page);
+    await checkAccessibility(page);
+    await page.unroute("**/serverspace.apk");
+    await page.route("**/serverspace.apk", (route) =>
+      route.fulfill({ status: 404 }),
+    );
+    await page.reload();
+    await expect(dialog).toContainText("Da Chrome");
+  }
+  await expect(link).toHaveCount(0);
+});
+
 test("blocked installation offers a verified-file reminder and a local CA only on Android", async ({
   page,
 }, info) => {
@@ -590,7 +653,7 @@ test("app installation handles browser help, dismissal, re-prompt and completed 
     );
     window.dispatchEvent(action);
   });
-  await dialog.getByRole("button", { name: "Installa ora" }).click();
+  await dialog.getByRole("button", { name: "Installa app web" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-prompt", "accepted");
   await expect(install).toHaveCount(0);
   await expect(dialog).toHaveCount(0);

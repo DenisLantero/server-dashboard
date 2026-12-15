@@ -48,6 +48,8 @@ Usa la versione di produzione su un indirizzo HTTPS riconosciuto dal telefono. S
 - **Android** — Apri la dashboard in [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=it). Tocca **Installa app** nella schermata di accesso o in Panoramica e conferma. Puoi anche aprire `/?install=1` sullo stesso indirizzo.
 - **iPhone** — In [Safari](https://support.apple.com/it-it/guide/iphone/iphea86e5236/ios) scegli **Condividi → Aggiungi alla schermata Home**, attiva **Apri come app web** e conferma.
 
+Se Chrome propone solo **Crea scorciatoia**, la dashboard si aprirà con la barra degli indirizzi. Su Android puoi scegliere **Scarica l’app Android** in `/?install=1` se il server distribuisce [l’APK firmato](deploy/android/README.md). Apri il file, conferma l’installazione e avvia Serverspace dall’elenco delle app. La password è la stessa della dashboard.
+
 Il [service worker](public/sw.js) salva soltanto la pagina pubblica di riconnessione. Quando la dashboard è irraggiungibile, torna sulla rete di casa e tocca **Riprova**. Le letture, i log e i comandi richiedono il server.
 
 ## Aggiungere dispositivi

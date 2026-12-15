@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Download, ChartNoAxesCombined } from "lucide-react";
 import { cn } from "cn";
+import { androidClient, saveAndroidCsv } from "./android";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -161,9 +162,11 @@ function exportSamples(devices: Device[], range: Range) {
           sample.tx,
         ].join(","),
       );
+  const csv = data.join("\r\n");
+  if (androidClient()) return saveAndroidCsv(csv);
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
-    new Blob([data.join("\r\n")], { type: "text/csv;charset=utf-8" }),
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
   );
   link.download = "serverspace-" + range + ".csv";
   link.click();

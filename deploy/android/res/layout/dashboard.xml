@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@color/surface">
+    <WebView android:id="@+id/dashboard"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:visibility="invisible" />
+    <ProgressBar android:id="@+id/progress"
+        android:layout_width="40dp" android:layout_height="40dp"
+        android:layout_gravity="center" android:contentDescription="Apertura di Serverspace" />
+    <ScrollView android:id="@+id/recovery" android:fillViewport="true"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:visibility="gone">
+        <LinearLayout android:orientation="vertical" android:gravity="center"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="28dp">
+            <ImageView android:src="@drawable/layers" android:importantForAccessibility="no"
+                android:layout_width="100dp" android:layout_height="100dp" />
+            <TextView android:id="@+id/problem" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textSize="24sp"
+                android:gravity="center" android:textStyle="bold" android:textColor="#FAFAFA"
+                android:accessibilityLiveRegion="polite" />
+            <TextView android:id="@+id/detail" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                android:textSize="16sp" android:lineSpacingExtra="4dp"
+                android:gravity="center" android:textColor="#C5C4CF" />
+            <Button android:id="@+id/retry" android:layout_marginTop="24dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:minWidth="190dp" android:minHeight="54dp" android:textAllCaps="false"
+                android:textSize="16sp" android:textColor="#FFFFFF" android:backgroundTint="#7244CE" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

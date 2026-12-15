@@ -26,6 +26,15 @@
 *.crt
 !src/app/serverspace-ca.crt/
 *.cer
+*.der
+*.apk
+!src/app/serverspace.apk/
+*.apk.sha256
+*.idsig
+*.keystore
+*.p12
+*.jks
+*.aab
 
 # debug
 npm-debug.log*

@@ -155,18 +155,44 @@
   height: 17px;
   width: 17px;
 }
+.chrome-install ol {
+  margin-top: 8px;
+}
+.android-download {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.android-download a {
+  min-height: 46px;
+}
+.android-download details {
+  font-size: 0.84rem;
+}
+.android-download summary {
+  color: var(--violet);
+  cursor: pointer;
+  padding-block: 4px;
+}
+.android-download details p {
+  margin-block: 4px;
+}
 .install-warning {
   border-top: 1px solid var(--border);
   padding-top: 14px;
   display: grid;
   gap: 8px;
 }
-.install-warning > p {
+.install-warning > p,
+.android-download p {
   color: var(--muted-foreground);
   font-size: 0.84rem;
   line-height: 1.55;
 }
-.install-warning code {
+.install-warning code,
+.android-download code {
   font-size: 0.73rem;
   overflow-wrap: anywhere;
   user-select: all;

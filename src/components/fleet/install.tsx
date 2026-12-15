@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Download, EllipsisVertical, Share, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { androidClient } from "./android";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,47 @@ type Installation = {
   start: () => void;
 };
 const InstallContext = createContext<Installation | null>(null);
+
+function AndroidPackage() {
+  const [checksum, setChecksum] = useState("");
+  useEffect(() => {
+    const cancel = new AbortController();
+    void fetch("/serverspace.apk", {
+      method: "HEAD",
+      credentials: "omit",
+      cache: "no-store",
+      signal: cancel.signal,
+    })
+      .then((response) => {
+        const digest = response.headers.get("X-APK-SHA256");
+        if (response.ok && digest && /^[a-f0-9]{64}$/.test(digest))
+          setChecksum(digest);
+      })
+      .catch(() => {
+        // Most installations only host the PWA.
+      });
+    return () => cancel.abort();
+  }, []);
+  if (!checksum) return null;
+  return (
+    <section className="android-download" aria-label="App Android">
+      <Button asChild size="lg">
+        <a href="/serverspace.apk" download="serverspace.apk">
+          <Download /> Scarica l’app Android
+        </a>
+      </Button>
+      <p>
+        Se Chrome offre solo una scorciatoia, apri il file APK e installa
+        Serverspace. L’app si apre senza barra degli indirizzi.
+      </p>
+      <details>
+        <summary>Verifica il file APK</summary>
+        <p>Confronta l’impronta SHA-256 con quella ricevuta separatamente.</p>
+        <code>{checksum}</code>
+      </details>
+    </section>
+  );
+}
 
 function LocalTrust() {
   const [fingerprint, setFingerprint] = useState("");
@@ -71,7 +113,7 @@ function LocalTrust() {
 
 export function InstallProvider({ children }: { children: React.ReactNode }) {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState(true);
   const [platform, setPlatform] = useState<"android" | "ios" | "desktop">(
     "desktop",
   );
@@ -79,6 +121,7 @@ export function InstallProvider({ children }: { children: React.ReactNode }) {
   const [help, setHelp] = useState(false);
   const [pending, setPending] = useState(false);
   useEffect(() => {
+    if (androidClient()) return;
     const standalone = window.matchMedia("(display-mode: standalone)");
     const ios =
       /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -159,10 +202,14 @@ export function InstallProvider({ children }: { children: React.ReactNode }) {
               casa.
             </DialogDescription>
           </DialogHeader>
+          {platform === "android" && !blocked && <AndroidPackage />}
           {prompt ? (
-            <Button onClick={start}>
+            <Button
+              onClick={start}
+              variant={platform === "android" ? "outline" : "default"}
+            >
               <Download />
-              Installa ora
+              Installa app web
             </Button>
           ) : platform === "ios" ? (
             <ol>
@@ -179,18 +226,20 @@ export function InstallProvider({ children }: { children: React.ReactNode }) {
               </li>
             </ol>
           ) : platform === "android" ? (
-            <ol>
-              <li>
-                Apri il menu <EllipsisVertical aria-hidden="true" /> di Chrome.
-              </li>
-              <li>
-                Tocca <strong>Installa e crea scorciatoia</strong> o{" "}
-                <strong>Aggiungi a schermata Home</strong>.
-              </li>
-              <li>
-                Scegli <strong>Installa</strong> e conferma.
-              </li>
-            </ol>
+            <div className="chrome-install">
+              <strong>Da Chrome</strong>
+              <ol>
+                <li>
+                  Nel menu <EllipsisVertical aria-hidden="true" /> tocca{" "}
+                  <strong>Installa e crea scorciatoia</strong> o{" "}
+                  <strong>Aggiungi a schermata Home</strong>.
+                </li>
+                <li>
+                  Scegli <strong>Installa</strong> se disponibile. Una
+                  scorciatoia mantiene la barra di Chrome.
+                </li>
+              </ol>
+            </div>
           ) : (
             <p>
               In Chrome o Edge usa l’icona di installazione nella barra degli
