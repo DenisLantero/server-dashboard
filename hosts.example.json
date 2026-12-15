@@ -1,0 +1,34 @@
+[
+  {
+    "id": "tower",
+    "name": "Ubuntu Server",
+    "kind": "linux",
+    "ssh": "games-reader",
+    "restricted": true,
+    "gamesPort": 9080,
+    "checks": [
+      { "name": "SSH", "port": 22 },
+      { "name": "Serverspace", "port": 9080 }
+    ]
+  },
+  {
+    "id": "phone",
+    "name": "Telefono",
+    "kind": "android",
+    "ssh": "phone-monitor",
+    "checks": [{ "name": "SSH", "port": 8022 }]
+  },
+  {
+    "id": "nas",
+    "name": "Archivio",
+    "kind": "synology",
+    "address": "192.168.1.50",
+    "checks": [{ "name": "SMB", "port": 445 }]
+  },
+  {
+    "id": "local",
+    "name": "Laptop",
+    "kind": "linux",
+    "docker": "read"
+  }
+]

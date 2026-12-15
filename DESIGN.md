@@ -2,25 +2,27 @@
 
 ## Direction
 
-Product interface, restrained color strategy. Preserve the owner's dark violet identity; use violet for navigation and primary actions, never as an indication that a server is running.
-
-Design scenario: the owner checks a game server from a desktop or phone during an evening game session, with low ambient light and a need to identify failures quickly. The explicit preference for a dark interface remains authoritative.
+A home operator checks a phone in low light, scans several devices and follows a warning to its source. Preserve the dark violet identity. Keep navigation, device health and destructive actions visually distinct.
 
 ## Structure
 
-- `/`: compact list with separate server, status and action columns. On mobile each row reflows into identity, status and controls.
-- `/servers/[id]`: breadcrumb, server identity and actions, explicit state, then Log and Configurazione tabs.
-- Logs occupy the main detail area. Configuration and boot settings are secondary; file editing happens inline.
-- No marketing headings, decorative banners or permanent success alerts.
+- Open the [overview](src/components/fleet/overview.tsx) with one row per physical device. Show CPU, RAM, primary disk, uptime and status.
+- Place trends, checks and active containers below the device list. A row opens device details with storage, temperatures and workload links.
+- Use the [navigation](src/components/fleet/navigation.tsx) rail on desktop and a bottom bar on phones. Keep search, the phone link and logout in reach.
+- Link directly to container details by host and full container ID. Put the affected device in each confirmation.
+- Keep service inventories read-only. Link active alerts to filtered services, Docker or device details.
+- Keep journal output, boot behavior and configuration editing on the [game detail](src/components/dashboard/server-detail.tsx) page.
 
 ## Visual system
 
-Use the existing OKLCH variables in `src/app/globals.css`. Tinted near-black background, slightly elevated neutral surfaces, violet primary controls and focus rings. Body uses Arial/Helvetica with a monospace font for logs and configuration. Main headings are 1.875rem, secondary headings 1.125rem, body 0.875rem.
+Use the [OKLCH variables](src/app/globals.css) for surface, border, text, focus and status colors. Set interface text in locally bundled Geist. Use tabular numbers for metrics and monospace for logs and configuration. Let table rows reflow into labeled fields at phone widths.
 
-Status uses text plus an icon: green check for Acceso, muted minus for Spento, rose alert for In errore, amber for transitions or stale information. Unavailable services have disabled controls. Actions use verbs (Avvia, Arresta, Riavvia), never an on/off switch. Switches are reserved for persistent settings such as boot behavior and log polling.
+Pair status text with a dot or icon. Use green for running, muted text for stopped or missing, rose for failures and amber for transitions. Use verbs for actions and switches for persistent settings or automatic updates.
 
 ## Interaction
 
-Confirm actions that disconnect players. Keep commands pending until the requested state is observed, with a bounded wait and an explicit warning if unconfirmed. Restart feedback acknowledges the request rather than claiming readiness. Success feedback appears beside the affected server for five seconds. Failures remain dismissible. Logs only poll while their tab is mounted.
+The [resource chart](src/components/fleet/chart.tsx) accepts touch, pointer movement and arrow keys. Include time and value in its accessible description. Leave gaps when collection fails. Keep at least one device selected.
 
-Keyboard-visible focus, semantic links, Radix tabs with arrow-key navigation, skip link, reduced motion and layouts without horizontal page overflow are required. Dirty file edits are guarded when using in-app navigation and before unloading the page.
+Disable stale commands. Confirm every Docker action and game interruptions. A submitted restart alone cannot prove application readiness. Keep failure feedback visible and guard unsaved file edits.
+
+Run [browser tests](tests/fleet.spec.ts) with touch and keyboard input. Check 320 px layouts, long names, visible focus, chart inspection and reduced motion. Verify that controls remain reachable above the phone’s safe area.

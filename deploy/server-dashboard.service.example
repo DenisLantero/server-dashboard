@@ -1,5 +1,5 @@
 [Unit]
-Description=Server Dashboard - Next.js
+Description=Serverspace LAN dashboard
 After=network.target
 
 [Service]
@@ -8,6 +8,8 @@ WorkingDirectory=/home/YOUR_USER/server-dashboard
 ExecStart=/ABSOLUTE/PATH/TO/node server.mjs
 Environment=NODE_ENV=production
 Environment=PORT=9080
+# Set this to the dashboard host LAN address for access from other devices.
+Environment=LISTEN_HOST=127.0.0.1
 Restart=on-failure
 RestartSec=3
 UMask=0077

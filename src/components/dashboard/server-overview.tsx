@@ -1,4 +1,3 @@
-import { HostResourcePanel } from "./host-resource-panel";
 import Link from "next/link";
 import { ChevronRight, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,19 +7,31 @@ import { ServerStatus } from "./server-status";
 import { ServerActions } from "./server-actions";
 export function ServerOverview({
   dashboard,
+  host,
 }: {
   dashboard: DashboardController;
+  host?: string | null;
 }) {
-  const { servers, connectionError, notice, setNotice, pending } = dashboard;
+  const { connectionError, notice, setNotice, pending } = dashboard;
+  const servers = host
+    ? dashboard.servers.filter((s) => s.id.startsWith(host + "~"))
+    : dashboard.servers;
   const online = servers.filter(
     (item) => item.loaded && item.state === "active",
   ).length;
   const controls = serverControls(dashboard);
   return (
     <>
+      {host && (
+        <Link href="/?view=games" className="back mb-5">
+          Tutti i server
+        </Link>
+      )}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Server</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">
+            Server di gioco
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">
             {connectionError
               ? "In attesa di connessione"
@@ -31,7 +42,7 @@ export function ServerOverview({
           Aggiornamento ogni 4 s
         </span>
       </div>
-      <HostResourcePanel />
+
       {servers.length ? (
         <div className="overflow-hidden rounded-xl border border-border bg-card/40">
           <div className="hidden grid-cols-[minmax(0,1fr)_190px_210px] gap-5 border-b border-border px-6 py-3 text-xs font-medium text-muted-foreground md:grid">
@@ -57,6 +68,7 @@ export function ServerOverview({
                         {item.name}
                       </h2>
                       <p className="mt-1 truncate text-sm text-muted-foreground">
+                        {item.device && item.device + " · "}
                         {item.description}
                       </p>
                     </div>
@@ -94,12 +106,14 @@ export function ServerOverview({
             ))}
           </ul>
         </div>
-      ) : (
+      ) : dashboard.warnings.length ? null : (
         <div className="rounded-xl border border-dashed border-border px-6 py-14">
           <Server className="mb-4 size-6 text-muted-foreground" />
           <h2 className="text-lg font-semibold">Nessun server configurato</h2>
           <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-            Aggiungi le unità systemd al file servers.json per iniziare.
+            {host
+              ? "Verifica i giochi configurati sul dispositivo selezionato."
+              : "Aggiungi le unità systemd al file servers.json per iniziare."}
           </p>
         </div>
       )}

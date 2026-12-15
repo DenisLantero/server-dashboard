@@ -15,6 +15,19 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    ...(process.env.PLAYWRIGHT_WEBKIT === "1"
+      ? [
+          {
+            name: "ios",
+            use: {
+              ...devices["iPhone 13"],
+              launchOptions: {
+                executablePath: process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE,
+              },
+            },
+          },
+        ]
+      : []),
   ],
   webServer: {
     command: "npx next start --hostname 127.0.0.1 --port 3100",

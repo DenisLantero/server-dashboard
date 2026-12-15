@@ -13,6 +13,7 @@ export type Editor = ConfigFile & {
 type Props = {
   editor: Editor | null;
   saving: boolean;
+  blocked: boolean;
   error: string;
   onClose: () => void;
   onSave: () => Promise<void>;
@@ -21,6 +22,7 @@ type Props = {
 export function ConfigEditor({
   editor,
   saving,
+  blocked,
   error,
   onClose,
   onSave,
@@ -57,7 +59,7 @@ export function ConfigEditor({
           Chiudi
         </Button>
         <Button
-          disabled={!editor?.editable || saving || !dirty}
+          disabled={!editor?.editable || saving || blocked || !dirty}
           onClick={() => void onSave()}
         >
           {saving ? (

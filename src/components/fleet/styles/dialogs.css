@@ -1,0 +1,203 @@
+.finder {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.finder-input {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.finder-input > svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+}
+.finder-input input {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding-inline: 0;
+  color: var(--foreground);
+}
+.results {
+  max-height: 55dvh;
+  padding: 7px;
+  overflow: auto;
+}
+.results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 7px;
+}
+.results button small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.results button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--low);
+  flex: none;
+}
+.results button[aria-selected="true"] {
+  background: var(--selected);
+}
+.login-page {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px;
+}
+.login-content {
+  max-width: 350px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-block: 30px 11vh;
+}
+.login-content .brand {
+  margin-bottom: 8px;
+}
+.login-content h1 {
+  font-size: 1.58rem;
+}
+.login-content small {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.login-content small svg {
+  height: 15px;
+  width: 15px;
+}
+.password-field {
+  position: relative;
+}
+.password-field input {
+  height: 45px;
+  padding: 0 42px 0 12px;
+}
+.login-content [data-slot="field-group"] {
+  gap: 20px;
+}
+.phone-access {
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  max-width: min(390px, calc(100vw - 32px));
+  padding: 22px;
+  gap: 17px;
+}
+.phone-qr {
+  width: min(230px, 100%);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 12px;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.copy-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.copy-link code {
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-size: 0.81rem;
+}
+.phone-access .footnote {
+  text-align: center;
+}
+.overview-title {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.install-app {
+  min-height: 42px;
+  font-size: 0.83rem;
+  color: var(--violet);
+}
+.overview-title .install-app {
+  padding-inline: 11px;
+}
+.login-content .install-app {
+  align-self: stretch;
+}
+.install-help ol {
+  padding-left: 1.35rem;
+  list-style: decimal;
+}
+.install-help li + li {
+  margin-top: 0.8rem;
+}
+.install-help li::marker {
+  color: var(--violet);
+  font-weight: 600;
+}
+.install-help li svg {
+  display: inline;
+  vertical-align: text-bottom;
+  height: 17px;
+  width: 17px;
+}
+.chrome-install ol {
+  margin-top: 8px;
+}
+.android-download {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.android-download a {
+  min-height: 46px;
+}
+.android-download details {
+  font-size: 0.84rem;
+}
+.android-download summary {
+  color: var(--violet);
+  cursor: pointer;
+  padding-block: 4px;
+}
+.android-download details p {
+  margin-block: 4px;
+}
+.install-warning {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+.install-warning > p,
+.android-download p {
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+.install-warning code,
+.android-download code {
+  font-size: 0.73rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.install-help,
+.install-warning {
+  grid-template-columns: minmax(0, 1fr);
+}

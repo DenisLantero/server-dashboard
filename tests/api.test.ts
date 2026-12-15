@@ -35,6 +35,17 @@ test("API validation, authentication and logout without systemd", async (t) => {
   });
   await writeFile(join(directory, "password"), "test-only-password");
   await writeFile(join(directory, "servers.json"), "[]");
+  for (const path of [
+    "session",
+    "fleet",
+    "docker/logs?device=test",
+    "servers?details=1",
+  ]) {
+    const denied = await GET(request(path));
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get("cache-control"), "no-store");
+  }
+  assert.equal((await POST(request("docker/action", "{}"))).status, 401);
   assert.equal((await GET(request("logs?id=game"))).status, 401);
   assert.equal((await GET(request("resources"))).status, 401);
   const loginBody = JSON.stringify({ password: "test-only-password" });
@@ -80,6 +91,90 @@ test("API validation, authentication and logout without systemd", async (t) => {
     404,
   );
   assert.equal((await GET(request("logs", undefined, headers))).status, 404);
+  assert.equal((await GET(request("session", undefined, headers))).status, 200);
+  assert.equal(
+    (await GET(request("fleet?range=unknown", undefined, headers))).status,
+    400,
+  );
+  const target = {
+    device: "test",
+    container: "c".repeat(64),
+    action: "stop",
+    state: "running",
+  };
+  await writeFile(
+    join(directory, "hosts.json"),
+    JSON.stringify([
+      { id: "test", name: "Test", kind: "linux", docker: "read" },
+    ]),
+  );
+  const act = (data: object, extra: Record<string, string> = {}) =>
+    POST(
+      request("docker/action", JSON.stringify(data), { ...headers, ...extra }),
+    );
+  assert.equal((await act(target)).status, 403);
+  assert.equal((await act({ ...target, device: "other" })).status, 404);
+  assert.equal((await act({ ...target, action: "rm" })).status, 400);
+  assert.equal(
+    (
+      await GET(
+        request("docker/logs?device=test&container=abcd", undefined, headers),
+      )
+    ).status,
+    400,
+  );
+  await writeFile(
+    join(directory, "hosts.json"),
+    JSON.stringify([
+      {
+        id: "test",
+        name: "Inventory",
+        kind: "linux",
+        ssh: "reader",
+        restricted: true,
+        docker: "inventory",
+      },
+    ]),
+  );
+  assert.equal((await act(target)).status, 403);
+  assert.equal(
+    (
+      await GET(
+        request(
+          "docker/logs?device=test&container=" + target.container,
+          undefined,
+          headers,
+        ),
+      )
+    ).status,
+    403,
+  );
+  await writeFile(
+    join(directory, "hosts.json"),
+    JSON.stringify([
+      { id: "test", name: "Test", kind: "linux", docker: "manage" },
+    ]),
+  );
+  assert.equal(
+    (await act(target, { Origin: "https://another.example" })).status,
+    403,
+  );
+  assert.equal((await act(target, { "X-Dashboard": "" })).status, 403);
+  assert.equal((await act({ ...target, container: "invalid" })).status, 400);
+  assert.equal(
+    (await GET(request("logs?id=test~game", undefined, headers))).status,
+    404,
+  );
+  assert.equal(
+    (await GET(request("logs?id=test~remote~game", undefined, headers))).status,
+    400,
+  );
+  const details = await GET(request("servers?details=1", undefined, headers));
+  assert.deepEqual(await details.json(), {
+    servers: [],
+    warnings: [],
+    unavailable: [],
+  });
   const resources = await GET(request("resources", undefined, headers));
   assert.equal(resources.status, 200);
   assert.equal(resources.headers.get("cache-control"), "no-store");

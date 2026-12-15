@@ -1,0 +1,7 @@
+#!/data/data/com.termux/files/usr/bin/sh
+set -eu
+umask 077
+cd "$HOME/server/serverspace"
+if [ -f enabled ]; then
+    nohup python3 -IB service.py run </dev/null >/dev/null 2>>supervisor.log &
+fi

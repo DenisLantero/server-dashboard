@@ -8,9 +8,19 @@ import { Label } from "@/components/ui/label";
 import { api, RequestError } from "@/lib/api-client";
 import type { ServerLogs } from "@/lib/types";
 
-type Props = { serverId: string; serverName: string };
+type Props = {
+  serverId: string;
+  serverName: string;
+  device?: string;
+  onExpired?: () => void;
+};
 
-export function ServerLogViewer({ serverId, serverName }: Props) {
+export function ServerLogViewer({
+  serverId,
+  serverName,
+  device,
+  onExpired,
+}: Props) {
   const [logs, setLogs] = useState<ServerLogs | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -20,12 +30,21 @@ export function ServerLogViewer({ serverId, serverName }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
     async function load() {
+      if (inFlight || controller.signal.aborted) return;
+      inFlight = true;
+      clearTimeout(timer);
       setBusy(true);
       let expired = false;
       try {
         const data = await api<ServerLogs>(
-          `/api/logs?id=${encodeURIComponent(serverId)}`,
+          device
+            ? "/api/docker/logs?device=" +
+                encodeURIComponent(device) +
+                "&container=" +
+                encodeURIComponent(serverId)
+            : `/api/logs?id=${encodeURIComponent(serverId)}`,
           undefined,
           controller.signal,
         );
@@ -35,29 +54,39 @@ export function ServerLogViewer({ serverId, serverName }: Props) {
       } catch (error) {
         if (controller.signal.aborted) return;
         expired = error instanceof RequestError && error.status === 401;
-        if (expired) setLogs(null);
+        if (expired) {
+          setLogs(null);
+          onExpired?.();
+        }
         setError(
           error instanceof Error
             ? error.message
             : "Connessione non disponibile.",
         );
       } finally {
+        inFlight = false;
         if (!controller.signal.aborted) {
           setBusy(false);
-          if (automatic && !expired)
+          if (automatic && !expired && !document.hidden)
             timer = setTimeout(() => void load(), 4000);
         }
       }
     }
-    void load();
+    function visible() {
+      if (document.hidden) clearTimeout(timer);
+      else if (automatic) void load();
+    }
+    document.addEventListener("visibilitychange", visible);
+    if (!document.hidden) void load();
     return () => {
+      document.removeEventListener("visibilitychange", visible);
       controller.abort();
       clearTimeout(timer);
     };
-  }, [serverId, automatic, refresh]);
+  }, [serverId, device, onExpired, automatic, refresh]);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Switch
@@ -107,9 +136,9 @@ export function ServerLogViewer({ serverId, serverName }: Props) {
           </pre>
         ) : (
           <p role="status" className="text-sm text-muted-foreground">
-            Nessun log visibile. Il servizio potrebbe non aver scritto nel
-            journal, oppure l’utente della dashboard non ha accesso ai suoi
-            eventi.
+            {device
+              ? "Nessun log visibile per questo container."
+              : "Nessun log visibile. Verifica che il servizio scriva nel journal e che la dashboard abbia accesso agli eventi."}
           </p>
         ))}
     </div>

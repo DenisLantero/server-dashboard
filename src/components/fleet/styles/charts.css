@@ -1,0 +1,171 @@
+.usage-chart {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.segments {
+  background: var(--background);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 9px;
+}
+.segments > button {
+  color: var(--muted-foreground);
+  font-size: 0.77rem;
+  min-width: 36px;
+  font-weight: 510;
+  height: 26px;
+  padding-inline: 9px;
+}
+.segments > button[data-state="on"] {
+  color: var(--foreground);
+  background: oklch(0.3 0.017 286);
+  box-shadow: 0 1px 3px oklch(0.1 0.005 285 / 20%);
+}
+.segments > button:hover {
+  color: var(--foreground);
+}
+.metrics {
+  margin-top: 8px;
+}
+.metrics .segments {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  gap: 17px;
+}
+.metrics .segments > button {
+  padding-inline: 0;
+  position: relative;
+  font-size: 0.835rem;
+  min-width: 0;
+  height: 32px;
+}
+.metrics .segments > button:is([data-state="on"], :hover) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--violet);
+}
+.metrics .segments > button[data-state="on"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--line-0);
+  border-radius: 1px;
+}
+.chart-frame {
+  flex: auto;
+  min-height: 188px;
+  margin: 20px 9px 36px 45px;
+  position: relative;
+}
+.rate-frame {
+  margin-left: 80px;
+}
+.chart-plot {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.x-ticks {
+  position: absolute;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  top: calc(100% + 10px);
+  color: var(--low);
+  font-size: 0.74rem;
+  gap: 4px;
+}
+.y-tick {
+  width: 100%;
+  border-top: 1px dashed var(--border);
+  position: absolute;
+  height: 1px;
+  left: 0;
+  pointer-events: none;
+}
+.y-tick > span {
+  position: absolute;
+  transform: translateY(-50%);
+  right: calc(100% + 10px);
+  white-space: nowrap;
+  color: var(--low);
+  font-size: 0.74rem;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 17px;
+  margin-top: 3px;
+}
+.legend button {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--soft);
+  font-size: 0.774rem;
+  overflow-wrap: anywhere;
+}
+.legend button span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.legend button[aria-pressed="false"] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.legend button:hover {
+  color: var(--foreground);
+}
+.cursor-line {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: var(--muted-foreground);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.chart-tip {
+  position: absolute;
+  background: var(--popover);
+  pointer-events: none;
+  top: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 20px oklch(0.1 0.01 285/0.48);
+  border-radius: 10px;
+  font-size: 0.78rem;
+  --tip-width: min(238px, 95%);
+  width: var(--tip-width);
+  max-height: 100%;
+  overflow: auto;
+}
+.chart-tip div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+.chart-tip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chart-tip b {
+  font-weight: 550;
+  white-space: nowrap;
+}
+.chart-tip strong {
+  font-weight: 490;
+  color: var(--soft);
+}
