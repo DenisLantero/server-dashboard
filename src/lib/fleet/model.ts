@@ -1,7 +1,18 @@
 import type { Capacity } from "../types";
 
 export type DeviceKind = "linux" | "android" | "synology";
-export type DockerAccess = "off" | "read" | "manage";
+export type DockerAccess = "off" | "inventory" | "read" | "manage";
+export const dockerChecks = [
+  "off",
+  "missing",
+  "no-client",
+  "denied",
+  "unreachable",
+  "ready",
+  "restricted",
+  "invalid",
+] as const;
+export type DockerCheck = (typeof dockerChecks)[number];
 export type ContainerAction =
   "start" | "stop" | "restart" | "pause" | "unpause";
 export type ContainerState =
@@ -81,6 +92,7 @@ export type Measurements = {
   network: { rx: number; tx: number } | null;
   services: Service[];
   containers: Container[];
+  dockerCheck?: DockerCheck;
   dockerError: boolean;
   notes: string[];
 };

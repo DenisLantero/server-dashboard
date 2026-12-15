@@ -98,8 +98,8 @@ export function PhoneAccess() {
         )}
         {message && <p role="status">{message}</p>}
         <p className="footnote">
-          Per ritrovarla, scegli “Aggiungi alla schermata Home” nel menu del
-          browser. Il codice contiene solo l’indirizzo.
+          Sul telefono tocca “Installa app” in Panoramica. Il codice contiene
+          solo l’indirizzo.
         </p>
       </DialogContent>
     </Dialog>

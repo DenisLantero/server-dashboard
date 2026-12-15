@@ -1,6 +1,6 @@
 # Chiave SSH limitata per Linux
 
-Il [profilo limitato](../scripts/restricted.py) consente letture delle risorse e, se configurato, l’accesso alla dashboard di gioco locale. Il profilo esclude shell interattiva, comandi Docker e inoltro delle porte. Per giocare mantieni il servizio di gestione esistente.
+Il [profilo limitato](../scripts/restricted.py) consente letture delle risorse. Puoi abilitare l’inventario Docker e l’accesso alla dashboard di gioco locale. Il profilo esclude shell interattiva, accesso ai log Docker, gestione dei container e inoltro delle porte.
 
 Gli indirizzi e l’utente di questa guida sono esempi. Sostituiscili con quelli della tua rete.
 
@@ -73,7 +73,15 @@ Host *
 
 Confronta l’impronta della chiave host con quella mostrata dalla console del server prima di registrarla in `known_hosts`. Verifica gli alias con `ssh -F "$data/ssh_config" -G games-reader`.
 
-Aggiungi la voce Linux di [hosts.example.json](../hosts.example.json) a `$data/hosts.json`. Allinea le porte a quelle di `policy.json`. Imposta `restricted` a `true` e lascia Docker disattivato.
+Aggiungi la voce Linux di [hosts.example.json](../hosts.example.json) a `$data/hosts.json`. Allinea le porte a quelle di `policy.json`. Imposta `restricted` a `true`. Docker è disattivato per impostazione predefinita.
+
+### Inventario Docker facoltativo
+
+1. Aggiorna insieme `probe.py` e `restricted.py` sul server Linux. Aggiungi `"dockerInventoryFrom": "192.168.1.20"` a `policy.json` usando lo stesso indirizzo sorgente di `from`.
+2. Nella voce Linux di `hosts.json` sulla dashboard imposta `"docker": "inventory"`.
+3. Esegui `serverspace-sample` come indicato sotto e controlla `dockerCheck`. Il valore `ready` conferma che il motore ha risposto. Con `off` verifica la policy e l’indirizzo sorgente. Con `missing` il lettore non ha rilevato Docker.
+
+Il lettore confronta l’indirizzo con quello riportato da OpenSSH e usa solo un socket Unix locale. I privilegi dell’account restano invariati. Il profilo limitato rifiuta le modalità `read` e `manage`.
 
 ## 4. Verifica la riconnessione
 

@@ -5,8 +5,8 @@ Serverspace riunisce dispositivi Linux, Android e Synology in una dashboard HTTP
 | Sezione    | Cosa puoi fare                                                                                                               |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Panoramica | Confronta CPU, RAM, disco principale e tempo di attività. Apri un dispositivo per vedere temperature, volumi, dischi e rete. |
-| Docker     | Cerca per nome, immagine, progetto o porta. Leggi i log e gestisci i container autorizzati.                                  |
-| Servizi    | Filtra unità systemd, processi Termux, pacchetti DSM e verifiche TCP per stato, dispositivo o origine.                       |
+| Docker     | Verifica il motore di ogni dispositivo e cerca anche tra i container fermi. Leggi i log e gestisci i container autorizzati.  |
+| Servizi    | Vedi le app e i controlli principali per dispositivo. Aggiungi i preferiti o cerca tra tutte le voci di sistema.             |
 | Giochi     | Controlla i server configurati, leggi il journal e modifica i file a gioco spento.                                           |
 | Attività   | Apri gli avvisi attivi e consulta gli ultimi 200 eventi degli ultimi sette giorni.                                           |
 
@@ -29,7 +29,7 @@ npm start
 2. Verifica l’impronta del certificato locale prima di autorizzarlo nel browser.
 3. Leggi la password dal file `password` nella directory dati.
 4. Seleziona **Apri sul telefono** e inquadra il codice QR da un telefono sulla stessa rete.
-5. Nel browser del telefono scegli **Aggiungi alla schermata Home**, se disponibile.
+5. Per installare l’app, segui la procedura per il tuo browser.
 
 ```bash
 openssl x509 -in "$DASHBOARD_DATA_DIR/cert.pem" -noout -fingerprint -sha256
@@ -40,6 +40,15 @@ Il [codice QR](src/components/fleet/phone-access.tsx) contiene solo l’indirizz
 [Setup](scripts/setup.mjs) crea la directory dati, la password, la coppia TLS e un `servers.json` vuoto. Conserva i file esistenti. Se cambi indirizzo, usa un certificato valido per il nuovo IP.
 
 [Il server](server.mjs) usa `PORT=9080` e, senza `LISTEN_HOST`, ascolta su tutte le interfacce IPv4. Scegli una rete fidata e limita l’accesso alla LAN. Per lo sviluppo locale usa `LISTEN_HOST=127.0.0.1 npm run dev`.
+
+## Installa l’app sul telefono
+
+Usa la versione di produzione su un indirizzo HTTPS riconosciuto dal telefono. Se Chrome mostra un avviso sul certificato, verifica prima la [CA della rete locale](deploy/termux/README.md#certificato-per-chrome-su-android). L’eccezione temporanea del browser può impedire l’installazione.
+
+- **Android** — Apri la dashboard in [Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=it). Tocca **Installa app** nella schermata di accesso o in Panoramica e conferma. Puoi anche aprire `/?install=1` sullo stesso indirizzo.
+- **iPhone** — In [Safari](https://support.apple.com/it-it/guide/iphone/iphea86e5236/ios) scegli **Condividi → Aggiungi alla schermata Home**, attiva **Apri come app web** e conferma.
+
+Il [service worker](public/sw.js) salva soltanto la pagina pubblica di riconnessione. Quando la dashboard è irraggiungibile, torna sulla rete di casa e tocca **Riprova**. Le letture, i log e i comandi richiedono il server.
 
 ## Aggiungere dispositivi
 
@@ -88,17 +97,26 @@ Il [monitor](src/lib/fleet/monitor.ts) avvia un ciclo ogni 30 secondi. Una sched
 - La legenda nasconde singole serie. Il CSV esporta le serie visibili e le medie degli intervalli mostrati. Le interruzioni lasciano spazi vuoti.
 - Gli [avvisi](src/lib/fleet/health.ts) segnalano CPU, RAM o spazio occupato dal 90%, errori dei servizi e problemi di Docker o dei dischi.
 
+## Servizi
+
+**Principali** raggruppa per dispositivo le applicazioni attive, le verifiche di rete e tutte le voci in errore. Le [descrizioni](src/components/fleet/service-info.ts) spiegano a cosa servono le app riconosciute. Una porta raggiungibile conferma soltanto la connessione TCP.
+
+Tocca la stella per ritrovare una voce in **Preferiti** sullo stesso browser. **Tutti** mostra anche i nomi tecnici e i processi di sistema. La ricerca esplora l’intero elenco e permette di filtrare per dispositivo, origine e stato.
+
 ## Docker
 
-Usa la CLI Docker sul dispositivo interessato. Verifica il contesto attivo con `docker context show` come utente della dashboard. La [modalità](src/lib/fleet/docker.ts) si configura per dispositivo.
+Scegli la [modalità](src/lib/fleet/docker.ts) per dispositivo in `hosts.json`. Il [lettore](scripts/probe.py) richiede la CLI Docker sul dispositivo e l’accesso al motore.
 
-| `docker` | Permessi nell’interfaccia                                |
-| -------- | -------------------------------------------------------- |
-| `off`    | Nessuna lettura o azione. È il valore predefinito.       |
-| `read`   | Inventario, statistiche e ultime 200 righe di log.       |
-| `manage` | Lettura, avvio, arresto, riavvio, sospensione e ripresa. |
+| `docker`    | Permessi nell’interfaccia                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| `off`       | Nessuna lettura o azione. È il valore predefinito.                                                      |
+| `inventory` | Elenco dei container attivi e fermi e statistiche sul socket locale. Esclude log e comandi di gestione. |
+| `read`      | Inventario, statistiche e ultime 200 righe di log.                                                      |
+| `manage`    | Lettura, avvio, arresto, riavvio, sospensione e ripresa.                                                |
 
-Ogni azione richiede conferma. Il server ricontrolla ID completo e stato del container prima del comando. Poi verifica l’esito con una nuova lettura. Il valore CPU Docker può superare il 100% su più core.
+Con `inventory` la dashboard ripete il controllo a ogni raccolta. Mostra zero container solo quando il motore risponde con un elenco vuoto. Se mancano il motore, il client o i permessi, la scheda del dispositivo spiega il problema. Su Android la verifica copre l’ambiente Termux. Un motore in una macchina virtuale separata richiede una sorgente dedicata.
+
+Per `read` e `manage` verifica il contesto attivo con `docker context show` come utente della dashboard. Ogni azione richiede conferma. Il server ricontrolla ID completo e stato del container prima del comando. Poi verifica l’esito con una nuova lettura. Il valore CPU Docker può superare il 100% su più core.
 
 Le modalità regolano le operazioni della dashboard. L’account del processo conserva i propri privilegi Docker. Su Linux il gruppo `docker` può conferire [privilegi di root](https://docs.docker.com/engine/install/linux-postinstall/). I log possono contenere dati sensibili. Limita l’accesso alla dashboard.
 

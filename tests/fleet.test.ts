@@ -24,6 +24,10 @@ const local = { id: "local", name: "Laptop", kind: "linux" };
 
 test("host inventory accepts only explicit, unambiguous endpoints and capabilities", async () => {
   assert.equal(parseHosts([linux])[0].docker, "off");
+  assert.equal(
+    parseHosts([{ ...restricted, docker: "inventory" }])[0].docker,
+    "inventory",
+  );
   assert.equal(parseHosts([linux, nas, local]).length, 3);
   assert.ok(
     parseHosts(JSON.parse(await readFile("hosts.example.json", "utf8")))
@@ -44,6 +48,7 @@ test("host inventory accepts only explicit, unambiguous endpoints and capabiliti
       ],
     },
     { ...restricted, docker: "manage" },
+    { ...restricted, docker: "read" },
     { ...restricted, kind: "android" },
     { ...restricted, gateway: true },
     { ...local, restricted: true },
@@ -198,6 +203,7 @@ test("restricted helper refuses unapproved commands, ports or nested game target
       input: JSON.stringify(payload),
     });
   assert.equal(invoke("true").status, 64);
+  assert.equal(invoke("docker ps").status, 64);
   assert.equal(invoke("serverspace-sample --extra").status, 64);
   const logs = { route: "logs", port: 9080, params: { id: "valley" } };
   for (const payload of [
@@ -216,6 +222,43 @@ test("restricted helper refuses unapproved commands, ports or nested game target
     value: { id: "valley" },
   });
   assert.equal((await readFile(join(dir, ".session"), "utf8")).length, 64);
+});
+
+test("the restricted inventory is opt-in, source-bound and local only", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "serverspace-inventory-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "restricted.py");
+  await writeFile(file, await readFile("scripts/restricted.py"));
+  await writeFile(
+    join(dir, "probe.py"),
+    [
+      "def collect(android, with_docker, gateway, ports, local_only):",
+      "    assert not android and not gateway and local_only",
+      "    return {'inventory': with_docker}",
+    ].join("\n"),
+  );
+  const check = (peer: string) => {
+    const r = spawnSync("python3", ["-IB", file], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        SSH_ORIGINAL_COMMAND: "serverspace-sample",
+        SSH_CONNECTION: peer,
+      },
+    });
+    assert.equal(r.status, 0);
+    return JSON.parse(r.stdout).inventory;
+  };
+  const peer = "192.168.1.20 4222 192.168.1.40 22";
+  await writeFile(join(dir, "policy.json"), "{}");
+  assert.equal(check(peer), false);
+  await writeFile(
+    join(dir, "policy.json"),
+    JSON.stringify({ dockerInventoryFrom: "192.168.1.20" }),
+  );
+  assert.equal(check(peer), true);
+  assert.equal(check(""), false);
+  assert.equal(check("192.168.1.201 4222 192.168.1.40 22"), false);
 });
 
 test("slow and denied hosts are isolated, samples are shared, games are scoped and removed hosts disappear", async (t) => {

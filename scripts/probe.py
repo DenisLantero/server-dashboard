@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -201,14 +202,37 @@ def size_bytes(text):
     return round(float(match[1]) * base ** " KMGT".index(match[2].upper() or " "))
 
 
-def docker():
+def docker(local_only=False):
+    sockets = [Path("/var/run/docker.sock"), Path("/run/user") / str(os.getuid()) / "docker.sock",
+               Path.home() / ".docker/run/docker.sock", Path.home() / ".docker/desktop/docker.sock"]
+    if os.environ.get("PREFIX"):
+        sockets.append(Path(os.environ["PREFIX"]) / "var/run/docker.sock")
+    local = next((p for p in sockets if p.is_socket()), None)
+    if not shutil.which("docker"):
+        return [], "no-client" if local or shutil.which("dockerd") else "missing"
+    # Inventory credentials authorize this machine only, independent of the
+    # current user's Docker context. Never try a TCP daemon or an SSH target.
+    cli = ["docker"]
+    if local_only:
+        if not local:
+            return [], "unreachable"
+        cli += ["--host", "unix://" + str(local)]
     # Whitelist the columns. Full inspect and ps JSON include commands and arbitrary labels.
     columns = [".ID", ".Names", ".Image", ".State", ".Status", ".Ports",
                '(.Label "com.docker.compose.project")']
     fmt = "[" + ",".join("{{json " + c + "}}" for c in columns) + "]"
-    raw = command("docker", "container", "ls", "-a", "--no-trunc", "--format", fmt, timeout=3)
-    if raw is None:
-        return [], True
+    try:
+        result = subprocess.run(
+            [*cli, "container", "ls", "-a", "--no-trunc", "--format", fmt],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=3,
+            env=dict(os.environ, LC_ALL="C"),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return [], "unreachable"
+    if result.returncode:
+        denied = any(s in result.stderr.lower() for s in (b"permission denied", b"access denied", b"forbidden"))
+        return [], "denied" if denied else "unreachable"
+    raw = result.stdout.decode("utf-8", "replace")
     rows = {}
     for line in raw.splitlines()[:500]:
         ident, name, image, state, status, ports, project = json.loads(line)
@@ -219,7 +243,7 @@ def docker():
                            project=(project or "")[:120], cpu=None, memory=None,
                            memoryLimit=None, rx=None, tx=None)
     if any(row["state"] == "running" for row in rows.values()):
-        stats = command("docker", "stats", "--no-stream", "--no-trunc", "--format",
+        stats = command(*cli, "stats", "--no-stream", "--no-trunc", "--format",
                         "{{.ID}}|{{.CPUPerc}}|{{.MemUsage}}|{{.NetIO}}", timeout=4)
         for line in (stats or "").splitlines():
             fields = line.split("|")
@@ -230,7 +254,7 @@ def docker():
             rx, _, tx = net.partition("/")
             rows[ident].update(cpu=number(cpu.rstrip("%")), memory=size_bytes(used),
                                memoryLimit=size_bytes(limit), rx=size_bytes(rx), tx=size_bytes(tx))
-    return list(rows.values()), False
+    return list(rows.values()), "ready"
 
 
 def temperature():
@@ -249,12 +273,12 @@ def temperature():
         return round(max(values), 1)
 
 
-def collect(android, with_docker, gateway, ports):
+def collect(android, with_docker, gateway, ports, local_only=False):
     count = os.cpu_count()
     notes = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         sample = pool.submit(usage, count, android)
-        containers = pool.submit(docker) if with_docker else None
+        containers = pool.submit(docker, local_only) if with_docker else None
         checks = [pool.submit(port_open, port) for port in ports]
         if android:
             services = android_services(gateway)
@@ -282,17 +306,19 @@ def collect(android, with_docker, gateway, ports):
         else:
             uptime = number(read("/proc/uptime").partition(" ")[0])
         try:
-            items, failed = containers.result() if containers else ([], False)
-        except (TypeError, ValueError, KeyError, IndexError):
-            items, failed = [], True
+            items, check_status = containers.result() if containers else ([], "off")
+        except (OSError, TypeError, ValueError, KeyError, IndexError):
+            items, check_status = [], "invalid"
         return dict(os=name[:160], cpuModel=model[1][:160] if model else platform.machine(),
                     cpuCount=count, cpu=cpu, cpuScope=cpu_scope,
                     freqMHz=round(freq / 1000) if freq else None, load=load,
                     memory=ram, swap=swap, volumes=disk, uptime=uptime, temp=temperature(),
-                    network=net, services=services, containers=items, dockerError=failed,
+                    network=net, services=services, containers=items, dockerCheck=check_status,
+                    dockerError=check_status not in ("ready", "off"),
                     notes=notes, portNumbers=ports, ports=[check.result() for check in checks])
 
 
 if __name__ == "__main__":
-    print(json.dumps(collect(sys.argv[1] == "android", sys.argv[2] == "docker",
-                             sys.argv[3] == "gateway", [int(p) for p in sys.argv[4:]])))
+    print(json.dumps(collect(sys.argv[1] == "android", sys.argv[2] in ("docker", "inventory"),
+                             sys.argv[3] == "gateway", [int(p) for p in sys.argv[4:]],
+                             local_only=sys.argv[2] == "inventory")))

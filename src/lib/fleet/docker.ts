@@ -18,6 +18,7 @@ async function target(device: unknown, container: unknown, manage: boolean) {
   if (
     host.kind === "synology" ||
     host.docker === "off" ||
+    host.docker === "inventory" ||
     (manage && host.docker !== "manage")
   )
     throw new ApiError(

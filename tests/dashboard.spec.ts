@@ -1,6 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { ServerInfo } from "../src/lib/types";
 
+// Keep Playwright's API fixtures in control. pwa.spec.ts runs the real worker.
+test.use({ serviceWorkers: "block" });
+
 async function mockDashboard(page: Page, servers?: ServerInfo[]) {
   const state = {
     authenticated: false,

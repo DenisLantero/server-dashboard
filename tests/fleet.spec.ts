@@ -4,6 +4,10 @@ import { readFile } from "node:fs/promises";
 import type { ContainerAction } from "../src/lib/fleet/model";
 import { fleet } from "./fleet-fixtures";
 
+// A service worker can bypass page.route in WebKit. Test it separately with
+// the real API in pwa.spec.ts so these fixtures stay deterministic.
+test.use({ serviceWorkers: "block" });
+
 async function open(page: Page, path = "/") {
   const state = {
     fleet: fleet(),
@@ -102,7 +106,11 @@ test("overview totals use the same service and check scopes as their links", asy
   await expect(row(page, "Tower")).toContainText("1 g 1 h");
   await expect(row(page, "Telefono")).toContainText("Termux");
   await expect(page.getByText("2 su 2 controlli superati")).toBeVisible();
-  await page.getByRole("link", { name: "3 servizi attivi" }).click();
+  await page.getByRole("link", { name: "5 servizi principali" }).click();
+  await expect(page.locator(".featured-service")).toHaveCount(5);
+  await expect(page.getByText("Worker", { exact: true })).toBeVisible();
+  await expect(page.getByText("initialize.service")).not.toBeVisible();
+  await page.goto("/?view=services&state=running&source=services");
   await expect(page.locator(".service-row:not(.columns)")).toHaveCount(3);
   await expect(page.getByLabel("Origine", { exact: true })).toHaveValue(
     "services",
@@ -267,6 +275,7 @@ test("services can be sorted, filtered and paged, and alerts lead to the right d
 }) => {
   await open(page, "/?view=services");
   const rows = page.locator(".service-row:not(.columns)");
+  await page.getByRole("radio", { name: "Tutti", exact: true }).click();
   await expect(rows).toHaveCount(25);
   await page.getByRole("button", { name: "Successiva" }).click();
   await expect(rows).toHaveCount(10);
@@ -374,9 +383,19 @@ test("home screen metadata, accessible rows and narrow phone layouts", async ({
   expect(manifest.status()).toBe(200);
   expect(await manifest.json()).toMatchObject({
     display: "standalone",
+    id: "/",
+    scope: "/",
+    icons: expect.arrayContaining([
+      expect.objectContaining({ sizes: "512x512", purpose: "maskable" }),
+    ]),
     start_url: "/",
   });
-  for (const path of ["/app-192.png", "/app-512.png", "/apple-icon.png"]) {
+  for (const path of [
+    "/app-192.png",
+    "/app-512.png",
+    "/apple-icon.png",
+    "/app-maskable.png",
+  ]) {
     const res = await page.request.get(path);
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toContain("image/png");
@@ -404,4 +423,175 @@ test("home screen metadata, accessible rows and narrow phone layouts", async ({
       await width(page);
     }
   }
+});
+
+test("everyday services explain checks, preserve failures and let users find and star background jobs", async ({
+  page,
+}) => {
+  const state = await open(page, "/?view=services");
+  const featured = page.locator(".featured-service");
+  await expect(featured).toHaveCount(5);
+  await expect(featured.first()).toContainText("Worker");
+  await expect(page.getByText("Accesso SSH", { exact: true })).toBeVisible();
+  await expect(page.getByText("job-19.service")).not.toBeVisible();
+  const search = page.getByLabel("Cerca servizi o porte");
+  await search.fill("job-19");
+  await expect(page.getByText("job-19.service", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: /Aggiungi ai preferiti · job-19/ })
+    .click();
+  await page.getByRole("radio", { name: "Preferiti" }).click();
+  await expect(featured).toHaveCount(1);
+  await expect(featured).toContainText(["job-19.service"]);
+  await page.reload();
+  await page.getByRole("radio", { name: "Preferiti" }).click();
+  await expect(featured).toContainText(["job-19.service"]);
+  await page
+    .getByRole("button", { name: /Rimuovi dai preferiti · job-19/ })
+    .click();
+  await expect(page.getByText("Nessun preferito")).toBeVisible();
+  await page.getByRole("radio", { name: "Principali" }).click();
+  state.fleet.devices[0].data!.services.find(
+    (s) => s.name === "job-19.service",
+  )!.state = "failed";
+  await refresh(page);
+  await expect(featured.filter({ hasText: "job-19" })).toContainText(
+    "In errore",
+  );
+  await checkAccessibility(page);
+  await search.fill("remoto");
+  await expect(page.getByText("Accesso SSH", { exact: true })).toBeVisible();
+  await width(page);
+});
+
+test("Docker separates missing engines, restricted hosts, offline devices, empty engines and inventory-only containers", async ({
+  page,
+}) => {
+  const state = await open(page, "/?view=docker");
+  state.fleet.devices = state.fleet.devices.slice(0, 2);
+  const [linux, phone] = state.fleet.devices;
+  const items = linux.data!.containers;
+  for (const d of [linux, phone]) {
+    d.docker = "inventory";
+    d.data!.containers = [];
+    d.data!.dockerCheck = "missing";
+  }
+  await refresh(page);
+  await expect(page.getByText("Nessun motore Docker rilevato")).toBeVisible();
+  await expect(page.getByText(/visibile in Termux/)).toBeVisible();
+  await expect(page.getByText("Docker non configurato")).not.toBeVisible();
+  await checkAccessibility(page);
+  linux.data!.dockerCheck = "denied";
+  phone.status = "offline";
+  phone.data = null;
+  await refresh(page);
+  await expect(page.getByText("Accesso negato")).toBeVisible();
+  await expect(page.getByText("Dispositivo offline")).toBeVisible();
+  linux.data!.dockerCheck = "ready";
+  await refresh(page);
+  await expect(page.getByText("Nessun container rilevato")).toBeVisible();
+  linux.data!.containers = items;
+  await refresh(page);
+  await page.getByRole("link", { name: /media-api/ }).click();
+  await expect(page.getByText(/Solo inventario e risorse/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Arresta" })).toHaveCount(0);
+  await expect(page.getByText("Log del container")).toHaveCount(0);
+  expect(state.logs).toHaveLength(0);
+  expect(state.commands).toHaveLength(0);
+});
+
+test("blocked installation offers a verified-file reminder and a local CA only on Android", async ({
+  page,
+}, info) => {
+  const digest = Array(32).fill("DE").join(":");
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "isSecureContext", { value: false });
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    });
+  });
+  await page.route("**/serverspace-ca.crt", (route) => {
+    expect(route.request().method()).toBe("HEAD");
+    return route.fulfill({
+      status: 200,
+      headers: { "X-Certificate-SHA256": digest },
+    });
+  });
+  await page.goto("/?install=1");
+  const warning = page.getByRole("dialog").getByRole("status");
+  await expect(warning).toContainText("Verifica la connessione HTTPS");
+  const link = warning.getByRole("link", { name: "Scarica certificato CA" });
+  if (info.project.name === "mobile") {
+    await expect(link).toHaveAttribute("href", "/serverspace-ca.crt");
+    await expect(warning).toContainText(digest);
+    await expect(warning).toContainText("separatamente");
+    await page.unroute("**/serverspace-ca.crt");
+    await page.route("**/serverspace-ca.crt", (route) =>
+      route.fulfill({ status: 404 }),
+    );
+    await page.reload();
+    await expect(warning).toBeVisible();
+    await expect(link).toHaveCount(0);
+  } else {
+    await expect(link).toHaveCount(0);
+  }
+  await width(page);
+  await checkAccessibility(page);
+});
+
+test("app installation handles browser help, dismissal, re-prompt and completed installation", async ({
+  page,
+}, info) => {
+  await open(page);
+  const install = page.getByRole("button", {
+    name: "Installa app",
+    exact: true,
+  });
+  await expect(install).toBeVisible();
+  await page.evaluate(() => {
+    // Simulate a dismissed offer before testing the browser-specific fallback.
+    const action = Object.assign(
+      new Event("beforeinstallprompt", { cancelable: true }),
+      {
+        prompt: async () => {
+          document.body.dataset.prompt = "dismissed";
+        },
+        userChoice: Promise.resolve({ outcome: "dismissed" }),
+      },
+    );
+    window.dispatchEvent(action);
+  });
+  await install.click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-prompt",
+    "dismissed",
+  );
+  await install.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    info.project.name === "ios"
+      ? "Condividi"
+      : info.project.name === "mobile"
+        ? "Aggiungi a schermata Home"
+        : "Chrome o Edge",
+  );
+  await checkAccessibility(page);
+  await page.evaluate(() => {
+    const action = Object.assign(
+      new Event("beforeinstallprompt", { cancelable: true }),
+      {
+        prompt: async () => {
+          document.body.dataset.prompt = "accepted";
+          window.dispatchEvent(new Event("appinstalled"));
+        },
+        userChoice: Promise.resolve({ outcome: "accepted" }),
+      },
+    );
+    window.dispatchEvent(action);
+  });
+  await dialog.getByRole("button", { name: "Installa ora" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-prompt", "accepted");
+  await expect(install).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });

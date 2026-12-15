@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { InstallProvider } from "@/components/fleet/install";
 import "./globals.css";
 export const viewport: Viewport = {
   themeColor: "#101014",
@@ -19,7 +20,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="it" className="dark h-full antialiased">
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <InstallProvider>{children}</InstallProvider>
+      </body>
     </html>
   );
 }

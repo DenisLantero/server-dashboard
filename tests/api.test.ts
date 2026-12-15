@@ -126,6 +126,32 @@ test("API validation, authentication and logout without systemd", async (t) => {
   await writeFile(
     join(directory, "hosts.json"),
     JSON.stringify([
+      {
+        id: "test",
+        name: "Inventory",
+        kind: "linux",
+        ssh: "reader",
+        restricted: true,
+        docker: "inventory",
+      },
+    ]),
+  );
+  assert.equal((await act(target)).status, 403);
+  assert.equal(
+    (
+      await GET(
+        request(
+          "docker/logs?device=test&container=" + target.container,
+          undefined,
+          headers,
+        ),
+      )
+    ).status,
+    403,
+  );
+  await writeFile(
+    join(directory, "hosts.json"),
+    JSON.stringify([
       { id: "test", name: "Test", kind: "linux", docker: "manage" },
     ]),
   );

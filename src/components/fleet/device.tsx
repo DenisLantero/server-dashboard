@@ -4,6 +4,8 @@ import type { FleetController } from "@/hooks/use-fleet";
 import { percent, type Device } from "@/lib/fleet/model";
 import { deviceIssues } from "@/lib/fleet/health";
 import { DeviceArt } from "./artwork";
+import { engineInfo } from "./docker-check";
+import { serviceInfo } from "./service-info";
 import { UsageChart } from "./chart";
 import {
   bytes,
@@ -11,7 +13,6 @@ import {
   dateTime,
   duration,
   isActive,
-  isRunning,
   number,
   percentText,
   time,
@@ -25,6 +26,8 @@ export function DeviceDetails({
   controller: FleetController;
 }) {
   const d = device.data;
+  const featured =
+    d?.services.filter((s) => serviceInfo(device, s).featured) ?? [];
   const alerts = deviceIssues(device);
   const readings = d
     ? [
@@ -106,23 +109,15 @@ export function DeviceDetails({
           </div>
           <div className="workload-links">
             <Link href={"/?view=services&host=" + device.id}>
-              Servizi e controlli{" "}
+              Servizi principali{" "}
               <span>
-                {d.services.filter(isActive).length} attivi su{" "}
-                {d.services.length}
+                {featured.filter(isActive).length} attivi su {featured.length}
               </span>
               <ArrowRight />
             </Link>
             {device.docker !== "off" && (
               <Link href={"/?view=docker&host=" + device.id}>
-                Docker{" "}
-                <span>
-                  {d.dockerError
-                    ? "Non disponibile"
-                    : d.containers.filter(isRunning).length +
-                      " attivi su " +
-                      d.containers.length}
-                </span>
+                Docker <span>{engineInfo(device).title}</span>
                 <ArrowRight />
               </Link>
             )}

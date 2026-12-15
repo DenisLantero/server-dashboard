@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import type { Fleet } from "@/lib/fleet/model";
 import type { DashboardController } from "@/hooks/use-dashboard";
 import { PhoneAccess } from "./phone-access";
+import { serviceInfo } from "./service-info";
 import { Brand, DeviceGlyph } from "./artwork";
 import {
   allContainers,
@@ -70,10 +71,23 @@ function results(fleet: Fleet | undefined, query: string) {
       });
   }
   for (const { item, device } of allServices(fleet.devices)) {
-    if (matches(query, item.name, item.description, device.name))
+    const info = serviceInfo(device, item);
+    if (
+      matches(
+        query,
+        item.name,
+        item.description,
+        device.name,
+        info.title,
+        info.purpose,
+      )
+    )
       found.push({
-        name: item.name,
-        detail: device.name + " · Servizio",
+        name: info.title,
+        detail:
+          device.name +
+          " · " +
+          (item.name === info.title ? "Servizio" : item.name),
         href:
           "/?view=services&host=" +
           device.id +

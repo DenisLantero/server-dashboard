@@ -20,6 +20,9 @@ import type { FleetController } from "@/hooks/use-fleet";
 import { deviceIssues } from "@/lib/fleet/health";
 import { DeviceArt } from "./artwork";
 import { Spark, UsageChart } from "./chart";
+import { InstallApp } from "./install";
+import { engineState } from "./docker-check";
+import { serviceInfo } from "./service-info";
 import {
   capacity,
   dateTime,
@@ -200,17 +203,22 @@ export function Overview({
 }) {
   const online = fleet.devices.filter((d) => d.status === "online").length;
   const partial = fleet.devices.filter((d) => d.status === "partial").length;
-  const dockerConfigured = fleet.devices.some((d) => d.docker !== "off");
+  const dockerConfigured = fleet.devices.some(
+    (d) => engineState(d) === "ready",
+  );
   const containers = allContainers(fleet.devices).filter(({ item }) =>
     isRunning(item),
   );
   const services = allServices(fleet.devices).filter(
-    ({ item }) => isActive(item) && !isCheck(item),
+    ({ device, item }) => serviceInfo(device, item).featured,
   ).length;
   return (
     <>
       <div className="page-heading">
-        <h1>Panoramica</h1>
+        <div className="overview-title">
+          <h1>Panoramica</h1>
+          <InstallApp />
+        </div>
         <p className="summary">
           <span>
             {online} di {fleet.devices.length} online
@@ -222,8 +230,9 @@ export function Overview({
               {containers.length === 1 ? "attivo" : "attivi"}
             </Link>
           )}
-          <Link href="/?view=services&state=running&source=services">
-            {services} {services === 1 ? "servizio attivo" : "servizi attivi"}
+          <Link href="/?view=services">
+            {services}{" "}
+            {services === 1 ? "servizio principale" : "servizi principali"}
           </Link>
         </p>
       </div>

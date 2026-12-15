@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronRight,
   Pause,
   Play,
@@ -24,6 +25,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ServerLogViewer } from "@/components/dashboard/server-log-viewer";
 import { Feedback } from "@/components/dashboard/dashboard-shared";
+import { DeviceArt } from "./artwork";
+import { engineInfo, engineState } from "./docker-check";
 import type { Notice } from "@/hooks/use-dashboard";
 import type { FleetController } from "@/hooks/use-fleet";
 import { api, RequestError } from "@/lib/api-client";
@@ -44,6 +47,7 @@ import {
   percentText,
   bytes,
   deviceUrl,
+  time,
 } from "./format";
 import {
   EmptyResult,
@@ -52,7 +56,6 @@ import {
   SearchBox,
   Selector,
   Status,
-  Warning,
 } from "./shared";
 
 const icons = {
@@ -227,6 +230,11 @@ function ContainerDetails({
           ) : (
             <small>Nessuna azione disponibile in questo stato.</small>
           )
+        ) : device.docker === "inventory" ? (
+          <small>
+            Solo inventario e risorse. Log e comandi non sono abilitati su
+            questo dispositivo.
+          </small>
         ) : (
           <small>Docker in sola lettura su questo dispositivo.</small>
         )}
@@ -235,15 +243,17 @@ function ContainerDetails({
         )}
         {notice && <Feedback notice={notice} dismiss={() => setNotice(null)} />}
       </div>
-      <section className="surface log-panel">
-        <h2>Log del container</h2>
-        <ServerLogViewer
-          serverName={item.name}
-          serverId={item.id}
-          device={device.id}
-          onExpired={expire}
-        />
-      </section>
+      {device.docker !== "inventory" && (
+        <section className="surface log-panel">
+          <h2>Log del container</h2>
+          <ServerLogViewer
+            serverName={item.name}
+            serverId={item.id}
+            device={device.id}
+            onExpired={expire}
+          />
+        </section>
+      )}
       <AlertDialog
         open={!!confirm}
         onOpenChange={(v) => {
@@ -278,6 +288,44 @@ function ContainerDetails({
   );
 }
 
+function EngineList({ devices }: { devices: Device[] }) {
+  return (
+    <section className="surface engines" aria-label="Controlli Docker">
+      {devices.map((device) => {
+        const { state, title, detail } = engineInfo(device);
+        return (
+          <div key={device.id} className="engine-row">
+            <DeviceArt device={device} />
+            <div>
+              <Link className="device-link" href={deviceUrl(device)}>
+                {device.name}
+                <ChevronRight aria-hidden="true" />
+              </Link>
+              <h3
+                className={
+                  state === "ready"
+                    ? "good"
+                    : device.data?.dockerError
+                      ? "warn"
+                      : ""
+                }
+              >
+                {title}
+              </h3>
+              <p>{detail}</p>
+            </div>
+            {device.updated && (
+              <time dateTime={new Date(device.updated).toISOString()}>
+                {time(device.updated)}
+              </time>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export function Docker({ fleet, controller, expire }: Context) {
   const params = useSearchParams();
   const id = params.get("container");
@@ -289,6 +337,9 @@ export function Docker({ fleet, controller, expire }: Context) {
   const devices = fleet.devices.filter((d) => d.docker !== "off");
   const selected = devices.filter((d) => !host || d.id === host);
   const items = allContainers(selected);
+  const ready = selected.filter((d) => engineState(d) === "ready");
+  const absent =
+    selected.length > 0 && selected.every((d) => engineState(d) === "missing");
   if (id) {
     const row = items.find((r) => r.item.id === id && r.device.id === host);
     if (!row)
@@ -355,20 +406,27 @@ export function Docker({ fleet, controller, expire }: Context) {
       <div className="page-heading">
         <h1>Docker</h1>
         <p>
-          {count} in esecuzione · {items.length} container · {devices.length}{" "}
-          dispositiv{devices.length === 1 ? "o" : "i"} configurat
-          {devices.length === 1 ? "o" : "i"}
+          {ready.length ? (
+            <>
+              {count} in esecuzione · {items.length} container · {ready.length}{" "}
+              {ready.length === 1 ? "motore" : "motori"} online
+            </>
+          ) : absent ? (
+            "Nessun motore Docker rilevato"
+          ) : devices.length ? (
+            "Inventario non disponibile"
+          ) : (
+            "Nessun dispositivo abilitato"
+          )}
         </p>
       </div>
-      {selected
-        .filter((d) => d.status === "offline" || d.data?.dockerError)
-        .map((d) => (
-          <Warning key={d.id}>
-            {d.name} · Docker non raggiungibile. Verifica il motore e i
-            permessi.
-          </Warning>
-        ))}
-      {devices.length ? (
+      {host && (
+        <Link href="/?view=docker" className="back">
+          <ArrowLeft />
+          Tutti i dispositivi
+        </Link>
+      )}
+      {ready.length ? (
         <>
           <div className="tools">
             <SearchBox
@@ -454,7 +512,11 @@ export function Docker({ fleet, controller, expire }: Context) {
                     ? "Nessun risultato"
                     : "Nessun container rilevato"
                 }
-              />
+              >
+                {items.length
+                  ? "Prova un’altra ricerca o modifica i filtri."
+                  : "Docker risponde. Non ci sono container attivi o arrestati su questi dispositivi."}
+              </EmptyResult>
             )}
             <Pagination
               page={current}
@@ -463,15 +525,43 @@ export function Docker({ fleet, controller, expire }: Context) {
               onChange={setPage}
             />
           </section>
+          {selected.length > 1 && <EngineList devices={selected} />}
           <p className="footnote">
-            Apri un container per leggere i log e gestirlo. Docker calcola la
-            CPU per core. Il totale può superare il 100%.
+            Apri un container per vedere i dettagli e i comandi disponibili.
+            Docker calcola la CPU per core. Il totale può superare il 100%.
           </p>
         </>
       ) : (
-        <EmptyResult title="Docker non configurato">
-          Imposta docker su “read” o “manage” per un dispositivo in hosts.json.
-        </EmptyResult>
+        <>
+          {host && !selected.length ? (
+            <EmptyResult title="Dispositivo non abilitato">
+              Scegli un altro dispositivo per vedere i container.
+            </EmptyResult>
+          ) : (
+            <EngineList devices={selected.length ? selected : fleet.devices} />
+          )}
+          {selected.length > 0 && (
+            <p className="footnote">
+              Serverspace ripete il controllo in automatico. I container attivi
+              e arrestati compaiono qui quando Docker risponde.
+            </p>
+          )}
+          <div className="workload-links">
+            <Link
+              href={
+                "/?view=services" +
+                (selected.length === 1 ? "&host=" + selected[0].id : "")
+              }
+            >
+              Vedi servizi e applicazioni <ArrowRight />
+            </Link>
+            {selected.some((d) => d.games) && (
+              <Link href="/?view=games">
+                Server di gioco <ArrowRight />
+              </Link>
+            )}
+          </div>
+        </>
       )}
     </>
   );

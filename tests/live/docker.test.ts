@@ -32,7 +32,7 @@ test(
     });
     const password = randomUUID();
     await writeFile(join(directory, "password"), password, { mode: 0o600 });
-    const configure = (docker: "manage" | "read" | "off") =>
+    const configure = (docker: "manage" | "read" | "off" | "inventory") =>
       writeFile(
         join(directory, "hosts.json"),
         JSON.stringify([
@@ -94,6 +94,13 @@ test(
     assert.equal((await act("start", "exited")).status, 409);
     assert.equal(await inspect(), "created");
     await configure("read");
+    assert.equal((await act("start", "created")).status, 403);
+    await configure("inventory");
+    await monitor().refresh(await configuredHost("test"));
+    const inventory = await snapshot();
+    assert.equal(inventory.devices[0].data?.dockerCheck, "ready");
+    assert.equal(container(inventory)?.state, "created");
+    assert.equal((await logs()).status, 403);
     assert.equal((await act("start", "created")).status, 403);
     await configure("off");
     assert.equal((await logs()).status, 403);

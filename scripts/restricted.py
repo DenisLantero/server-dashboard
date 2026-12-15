@@ -57,6 +57,13 @@ def games(port):
         return reply
 
 
+def inventory_allowed(policy):
+    # sshd supplies SSH_CONNECTION. The policy grants one source address a
+    # fixed read-only sample, never a choice of CLI arguments or a shell.
+    peer = os.environ.get("SSH_CONNECTION", "").split()
+    return len(peer) == 4 and peer[0] == policy.get("dockerInventoryFrom")
+
+
 def main():
     os.umask(0o077)
     os.environ.update(PATH="/usr/local/bin:/usr/bin:/bin", LC_ALL="C")
@@ -66,7 +73,7 @@ def main():
     policy = json.loads((HERE / "policy.json").read_text())
     if command == "serverspace-sample":
         collect = runpy.run_path(str(HERE / "probe.py"))["collect"]
-        result = collect(False, False, False, policy.get("ports", []))
+        result = collect(False, inventory_allowed(policy), False, policy.get("ports", []), local_only=True)
     else:
         result = games(policy.get("gamesPort"))
     print(json.dumps(result, ensure_ascii=False))

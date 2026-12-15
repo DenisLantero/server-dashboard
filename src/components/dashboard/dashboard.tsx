@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Workspace } from "@/components/fleet/workspace";
 import { Brand } from "@/components/fleet/artwork";
+import { InstallApp } from "@/components/fleet/install";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
@@ -156,6 +157,7 @@ function Login({ dashboard }: { dashboard: Controller }) {
         <small>
           <ShieldCheck /> Sessione privata · 12 ore
         </small>
+        <InstallApp />
       </section>
     </main>
   );

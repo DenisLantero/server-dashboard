@@ -28,7 +28,7 @@ const machine = z.strictObject({
   kind: z.enum(["linux", "android"]),
   ssh,
   address: label.optional(),
-  docker: z.enum(["off", "read", "manage"]).default("off"),
+  docker: z.enum(["off", "inventory", "read", "manage"]).default("off"),
   gateway: z.boolean().default(false),
   gamesPort: port.optional(),
   restricted: z.boolean().default(false),
@@ -79,11 +79,11 @@ export function parseHosts(input: unknown): Host[] {
       host.restricted &&
       (!host.ssh ||
         host.kind !== "linux" ||
-        host.docker !== "off" ||
+        (host.docker !== "off" && host.docker !== "inventory") ||
         host.gateway)
     )
       throw new ApiError(
-        "Il profilo SSH limitato richiede Linux e Docker disattivato.",
+        "Il profilo SSH limitato richiede Linux. Per Docker usa off o inventory.",
         500,
       );
     ids.add(host.id);

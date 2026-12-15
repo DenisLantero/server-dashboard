@@ -131,6 +131,50 @@ Apri l’indirizzo LAN nel browser e confronta l’impronta. Accedi e verifica d
 Verifica il riavvio del servizio prima di lasciare il telefono incustodito.
 Il comportamento all’accensione dipende da Termux:Boot, dallo sblocco e dalle regole energetiche di Android.
 
+## Certificato per Chrome su Android
+
+Per installare la dashboard come app, Chrome deve riconoscere il certificato HTTPS. Se usi già un certificato attendibile per l’indirizzo scelto, passa alle [istruzioni di installazione](../../README.md#installa-lapp-sul-telefono).
+
+Per una rete privata puoi creare una CA dedicata sul computer con Python e `cryptography` 42 o successivo. Usa il certificato pubblico verificato nel passaggio precedente. [Lo script](local-ca.py) firma la stessa chiave pubblica per l’IPv4 della LAN, `127.0.0.1` e `localhost`. La chiave privata del server resta sul telefono. La chiave di firma della CA esiste solo in memoria durante l’esecuzione.
+
+Sul computer crea una nuova cartella di emissione e conserva le due impronte SHA-256 separatamente dal download.
+
+```bash
+python3 -IB deploy/termux/local-ca.py "$work/phone.pem" 192.168.1.20 "$work/issued"
+openssl x509 -inform DER -in "$work/issued/serverspace-ca.crt" -out "$work/issued/serverspace-ca.pem"
+openssl verify -purpose sslserver -verify_ip 192.168.1.20 -CAfile "$work/issued/serverspace-ca.pem" "$work/issued/cert.pem"
+ssh telefono 'umask 077; cd ~/server/serverspace && mkdir incoming-ca'
+tar -C "$work/issued" -cf - cert.pem serverspace-ca.crt serverspace-ca.pem |
+  ssh telefono 'umask 077; cd ~/server/serverspace/incoming-ca && tar -xf -'
+```
+
+Sul telefono ferma il servizio come nella sezione [Aggiornamenti e ripristino](#aggiornamenti-e-ripristino). Conserva i certificati precedenti in una nuova directory privata prima di sostituirli.
+
+```bash
+cd ~/server/serverspace
+backup=$(mktemp -d "$PWD/old-ca.XXXXXXXX")
+for file in cert.pem serverspace-ca.crt serverspace-ca.pem; do
+  if test -f "local/$file"; then cp -p "local/$file" "$backup/"; fi
+done
+mv incoming-ca/cert.pem incoming-ca/serverspace-ca.crt incoming-ca/serverspace-ca.pem local/
+rmdir incoming-ca
+touch enabled
+~/.termux/boot/40-serverspace
+```
+
+Dopo l’avvio verifica dal computer che il file pubblico distribuito sia identico all’originale. Per le verifiche con `curl --cacert` sul telefono usa ora `local/serverspace-ca.pem`.
+
+```bash
+curl -fsS --cacert "$work/issued/serverspace-ca.pem" https://192.168.1.20:29080/serverspace-ca.crt |
+  cmp - "$work/issued/serverspace-ca.crt"
+```
+
+1. Trasferisci solo `serverspace-ca.crt` sul dispositivo Android da cui consulterai la dashboard. Preferisci un canale già attendibile. Confronta l’impronta SHA-256 del file con quella della **CA** ricevuta separatamente.
+2. Se scegli di fidarti di questa CA, cerca **Installa un certificato** nelle impostazioni di sicurezza di Android, scegli **Certificato CA** e seleziona il file verificato. La fiducia vale per le app che usano le CA dell’utente sul dispositivo. Rimuovi la singola CA dalle credenziali attendibili quando non serve più.
+3. Riapri Chrome sulla rete domestica, verifica che l’indirizzo si apra senza avvisi e tocca **Installa app**. Usa la [procedura di Chrome](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=it) se il pulsante apre la guida.
+
+Il certificato del server dura 365 giorni. Prima della scadenza o dopo un cambio di indirizzo ripeti la procedura con una nuova CA e rimuovi quella precedente. Per ripristinare il certificato originale ferma il servizio, sposta i tre file appena installati fuori da `local`, ripristina la copia salvata e riavvia.
+
 ## Aggiornamenti e ripristino
 
 Prepara ogni nuova versione in una cartella separata sotto `releases`. Mantieni `local` e il file cifrato sul telefono.

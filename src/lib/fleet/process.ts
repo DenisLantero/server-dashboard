@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ApiError, dataDir } from "../control";
 import { readHostResources } from "../host-resources";
 import type { Machine } from "./config";
-import { emptyMeasurements, type Measurements } from "./model";
+import { dockerChecks, emptyMeasurements, type Measurements } from "./model";
 
 const amount = z.number().nonnegative();
 const capacity = z
@@ -88,6 +88,7 @@ const response = z.object({
     )
     .max(500),
   dockerError: z.boolean(),
+  dockerCheck: z.enum(dockerChecks).optional(),
   notes: z.array(text).max(12),
   portNumbers: z.array(z.int()).max(16),
   ports: z.array(z.boolean()).max(16),
@@ -200,7 +201,11 @@ export async function collectMachine(host: Machine): Promise<Measurements> {
             "-IB",
             "-",
             host.kind,
-            host.docker === "off" ? "none" : "docker",
+            host.docker === "off"
+              ? "none"
+              : host.docker === "inventory"
+                ? "inventory"
+                : "docker",
             host.gateway ? "gateway" : "none",
             ...host.checks.map((check) => String(check.port)),
           ],
@@ -215,7 +220,20 @@ export async function collectMachine(host: Machine): Promise<Measurements> {
     const ports = Object.fromEntries(
       portNumbers.map((p, i) => [p, results[i]]),
     );
-    if (host.docker === "off") data.containers = [];
+    if (host.docker === "off") {
+      data.containers = [];
+      data.dockerCheck = "off";
+      data.dockerError = false;
+    } else {
+      // Older forced commands return an empty list even when the probe was
+      // never authorized. Only a positive engine response means zero containers.
+      if (!data.dockerCheck || data.dockerCheck === "off")
+        data.dockerCheck = host.restricted ? "restricted" : "invalid";
+      if (data.dockerCheck !== "ready") data.containers = [];
+      data.dockerError =
+        data.dockerCheck !== "ready" &&
+        !(host.docker === "inventory" && data.dockerCheck === "missing");
+    }
     if (host.checks.some((c) => !Object.hasOwn(ports, c.port)))
       data.notes.push(
         "Controlli TCP mancanti. Verifica policy.json sul dispositivo.",

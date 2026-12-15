@@ -49,8 +49,78 @@
 }
 .service-row {
   grid-template-columns:
-    minmax(0, 2fr) minmax(125px, 1fr) minmax(85px, 0.58fr)
-    minmax(138px, 0.66fr);
+    minmax(0, 2fr) minmax(105px, 1fr) minmax(74px, 0.56fr)
+    minmax(134px, 0.76fr) 42px;
+}
+.service-options {
+  display: grid;
+  gap: 14px;
+}
+.service-options .segments > button {
+  min-height: 34px;
+  padding-inline: 16px;
+  font-size: 0.835rem;
+}
+.service-device,
+.service-device a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.service-device {
+  justify-content: space-between;
+  background: color-mix(in oklch, var(--raised) 70%, var(--card));
+  padding: 0 20px;
+  font-size: 0.86rem;
+  font-weight: 550;
+  min-height: 48px;
+}
+.service-device a {
+  padding-block: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.service-device a:hover {
+  color: var(--violet);
+}
+.service-device svg {
+  width: 16px;
+  height: 16px;
+  color: var(--violet);
+  flex: none;
+}
+.service-device svg:last-child {
+  color: var(--muted-foreground);
+}
+.featured-service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(136px, 0.26fr) 42px;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.featured-service p {
+  color: var(--muted-foreground);
+  font-size: 0.845rem;
+  margin-top: 3px;
+  line-height: 1.45;
+}
+.star-service {
+  width: 42px;
+  height: 42px;
+  color: var(--muted-foreground);
+}
+.star-service[aria-pressed="true"] {
+  color: var(--violet);
+}
+.item-id .service-technical {
+  font:
+    0.73rem/1.5 ui-monospace,
+    monospace;
+  margin-top: 5px;
+  color: var(--muted-foreground);
 }
 .service-row:not(.columns),
 .container-row:not(.columns) {
@@ -151,4 +221,50 @@
 }
 .games {
   overflow-wrap: anywhere;
+}
+.engine-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 15px;
+  padding: 21px;
+}
+.engine-row + .engine-row {
+  border-top: 1px solid var(--line);
+}
+.engine-row .device-art {
+  width: 52px;
+  height: 50px;
+}
+.engine-row h3 {
+  margin: 4px 0;
+  font-size: 0.99rem;
+}
+.engine-row p {
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  max-width: 62ch;
+  line-height: 1.5;
+}
+.engine-row time {
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+}
+@media (max-width: 620px) {
+  .engine-row {
+    padding: 16px;
+    column-gap: 10px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .engine-row .device-art {
+    width: 39px;
+    height: 40px;
+  }
+  .engine-row time {
+    grid-column: 2;
+    margin-top: 7px;
+  }
+  .engine-row time::before {
+    content: "Controllo · ";
+  }
 }

@@ -120,3 +120,58 @@
 .phone-access .footnote {
   text-align: center;
 }
+.overview-title {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.install-app {
+  min-height: 42px;
+  font-size: 0.83rem;
+  color: var(--violet);
+}
+.overview-title .install-app {
+  padding-inline: 11px;
+}
+.login-content .install-app {
+  align-self: stretch;
+}
+.install-help ol {
+  padding-left: 1.35rem;
+  list-style: decimal;
+}
+.install-help li + li {
+  margin-top: 0.8rem;
+}
+.install-help li::marker {
+  color: var(--violet);
+  font-weight: 600;
+}
+.install-help li svg {
+  display: inline;
+  vertical-align: text-bottom;
+  height: 17px;
+  width: 17px;
+}
+.install-warning {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+}
+.install-warning > p {
+  color: var(--muted-foreground);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+.install-warning code {
+  font-size: 0.73rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.install-help,
+.install-warning {
+  grid-template-columns: minmax(0, 1fr);
+}

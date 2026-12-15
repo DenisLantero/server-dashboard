@@ -23,6 +23,9 @@
 # misc
 .DS_Store
 *.pem
+*.crt
+!src/app/serverspace-ca.crt/
+*.cer
 
 # debug
 npm-debug.log*
