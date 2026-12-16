@@ -4,6 +4,17 @@ L’app apre la dashboard senza la barra del browser. Usa Android System WebView
 
 L’APK contiene l’indirizzo del server e il certificato pubblico della CA locale. L’app usa questa CA soltanto per le proprie connessioni. Se il certificato del server non è valido, l’app interrompe il collegamento. La prima apertura richiede la password della dashboard. Per salvare un grafico in CSV, scegli la destinazione nel selettore di file di Android.
 
+## Salvare la password
+
+La versione 1.1 avvisa il [servizio di compilazione automatica di Android](<https://developer.android.com/reference/android/view/autofill/AutofillManager#commit()>) dopo un accesso riuscito. Il gestore scelto sul telefono decide se proporre il salvataggio. L’app usa **Serverspace** come nome dell’account.
+
+1. Nelle impostazioni di Android verifica che Google sia il servizio preferito per la compilazione automatica.
+2. Apri le [impostazioni del Gestore delle password di Google](https://support.google.com/accounts/answer/6197437?co=GENIE.Platform%3DAndroid&hl=it). Attiva la richiesta di salvataggio delle password.
+3. Controlla l’elenco dei siti e delle app esclusi. Rimuovi Serverspace o l’indirizzo della dashboard se presente.
+4. Accedi alla dashboard e scegli **Salva** se Android mostra la richiesta.
+
+L’opzione **Resta connesso per 90 giorni** controlla la [durata della sessione](../../README.md#durata-dellaccesso). Puoi rifiutare il salvataggio della password e mantenere la sessione. Per aggiornare un’app già installata apri il nuovo APK e scegli **Aggiorna**.
+
 ## Prepara il primo APK
 
 Sul computer di sviluppo servono Python 3, OpenSSL 3, JDK 21 e Android SDK con i pacchetti `platforms;android-37.0` e `build-tools;37.0.0`. Imposta `ANDROID_HOME` sulla directory dell’SDK e aggiungi al `PATH` gli eseguibili del JDK.

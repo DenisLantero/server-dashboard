@@ -5,6 +5,8 @@ import { useState } from "react";
 import { Workspace } from "@/components/fleet/workspace";
 import { Brand } from "@/components/fleet/artwork";
 import { InstallApp } from "@/components/fleet/install";
+import { androidAutofill, androidClient } from "@/components/fleet/android";
+import { accountLabel } from "@/lib/password-manager";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from "lucide-react";
@@ -98,6 +100,17 @@ export function Dashboard({ serverId }: { serverId?: string }) {
 
 function Login({ dashboard }: { dashboard: Controller }) {
   const [show, setShow] = useState(false);
+  const native = androidAutofill();
+  function submit(form: HTMLFormElement | null) {
+    if (!form?.reportValidity()) return;
+    setShow(false);
+    void dashboard.login(form);
+  }
+  const [remember, setRemember] = useState(
+    () =>
+      androidClient() ||
+      window.matchMedia("(display-mode: standalone)").matches,
+  );
   return (
     <main className="login-page">
       <section className="login-content">
@@ -106,7 +119,37 @@ function Login({ dashboard }: { dashboard: Controller }) {
           <h1>Accedi a Serverspace</h1>
           <p>Gestisci i dispositivi della tua rete locale.</p>
         </div>
-        <form onSubmit={dashboard.login}>
+        <form
+          id="login"
+          method="post"
+          autoComplete="on"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit(event.currentTarget);
+          }}
+          onKeyDown={(event) => {
+            // A WebView can commit autofill on native submit before a rejected
+            // sign-in returns. Defer that signal until authentication succeeds.
+            if (
+              native &&
+              event.key === "Enter" &&
+              event.target instanceof HTMLInputElement &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              submit(event.currentTarget);
+            }
+          }}
+        >
+          <input
+            type="text"
+            className="hidden"
+            name="username"
+            id="username"
+            autoComplete="username"
+            defaultValue={accountLabel}
+            tabIndex={-1}
+          />
           <FieldGroup>
             <Field data-invalid={!!dashboard.loginError || undefined}>
               <FieldLabel htmlFor="password">
@@ -115,16 +158,16 @@ function Login({ dashboard }: { dashboard: Controller }) {
               <div className="password-field">
                 <Input
                   id="password"
+                  name="password"
                   type={show ? "text" : "password"}
                   autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="go"
                   required
                   aria-invalid={!!dashboard.loginError}
                   aria-describedby={
                     dashboard.loginError ? "login-error" : undefined
-                  }
-                  value={dashboard.password}
-                  onChange={(event) =>
-                    dashboard.setPassword(event.target.value)
                   }
                 />
                 <Button
@@ -143,8 +186,20 @@ function Login({ dashboard }: { dashboard: Controller }) {
                 </p>
               )}
             </Field>
+            <label className="remember-login">
+              <input
+                type="checkbox"
+                name="remember"
+                checked={remember}
+                onChange={(event) => setRemember(event.target.checked)}
+              />
+              Resta connesso per 90 giorni
+            </label>
             <Button
-              type="submit"
+              type={native ? "button" : "submit"}
+              onClick={
+                native ? (event) => submit(event.currentTarget.form) : undefined
+              }
               size="lg"
               className="w-full h-11"
               disabled={dashboard.loginBusy}
@@ -155,7 +210,10 @@ function Login({ dashboard }: { dashboard: Controller }) {
           </FieldGroup>
         </form>
         <small>
-          <ShieldCheck /> Sessione privata · 12 ore
+          <ShieldCheck aria-hidden="true" />
+          {remember
+            ? "Solo su un dispositivo personale."
+            : "Sessione privata · fino a 12 ore"}
         </small>
         <InstallApp />
       </section>

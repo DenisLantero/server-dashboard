@@ -35,11 +35,19 @@ npm start
 openssl x509 -in "$DASHBOARD_DATA_DIR/cert.pem" -noout -fingerprint -sha256
 ```
 
-Il [codice QR](src/components/fleet/phone-access.tsx) contiene solo l’indirizzo. La sessione dura 12 ore. Ogni riavvio del processo richiede un nuovo accesso.
+Il [codice QR](src/components/fleet/phone-access.tsx) contiene solo l’indirizzo.
 
 [Setup](scripts/setup.mjs) crea la directory dati, la password, la coppia TLS e un `servers.json` vuoto. Conserva i file esistenti. Se cambi indirizzo, usa un certificato valido per il nuovo IP.
 
 [Il server](server.mjs) usa `PORT=9080` e, senza `LISTEN_HOST`, ascolta su tutte le interfacce IPv4. Scegli una rete fidata e limita l’accesso alla LAN. Per lo sviluppo locale usa `LISTEN_HOST=127.0.0.1 npm run dev`.
+
+### Durata dell’accesso
+
+Seleziona **Resta connesso per 90 giorni** solo su un dispositivo personale. L’app Android e la PWA in modalità autonoma preselezionano questa opzione. Nel browser puoi attivarla al momento dell’accesso.
+
+La [sessione](src/lib/login-sessions.ts) dura 90 giorni dal momento dell’accesso e sopravvive ai riavvii del server. Senza la spunta, il browser riceve un cookie di sessione. In questo caso il server accetta il cookie per un massimo di 12 ore. **Esci** revoca la sessione corrente. Per accedere da un dispositivo condiviso, togli la spunta e usa **Esci** al termine.
+
+Il [gestore delle password](src/lib/password-manager.ts) può proporre il salvataggio dopo l’accesso. L’account si chiama **Serverspace**. Il modulo richiede solo la password. Su Android controlla le [impostazioni di compilazione automatica](deploy/android/README.md#salvare-la-password).
 
 ## Installa l’app sul telefono
 
@@ -146,7 +154,9 @@ Per una dashboard già attiva su un server SSH imposta `gamesPort` sulla sua por
 
 ## Esecuzione continua e cambio di macchina
 
-Usa un solo processo Node.js. Le sessioni, i campioni in corso e le code dei comandi risiedono in memoria. Tieni chiavi, configurazioni reali, certificati, backup e storico fuori dal repository.
+Usa un solo processo Node.js. I campioni in corso e le code dei comandi risiedono in memoria. Tieni chiavi, configurazioni reali, certificati, backup e storico fuori dal repository.
+
+Il server conserva in `sessions.sqlite` la scadenza e un codice di verifica per ogni sessione. Mantieni i permessi del file a `600` ed escludilo dai backup. Per revocare tutte le sessioni arresta la dashboard, elimina `sessions.sqlite` dalla directory dati e riavvia la dashboard. Lo storico resta in `monitor.sqlite`.
 
 Per partire al boot su Linux adatta [l’unità utente](deploy/server-dashboard.service.example). Imposta directory, percorso assoluto di Node.js e indirizzo di ascolto. Installa il file come `~/.config/systemd/user/server-dashboard.service`.
 

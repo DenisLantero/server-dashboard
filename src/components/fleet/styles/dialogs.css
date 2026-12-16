@@ -90,6 +90,27 @@
 .login-content [data-slot="field-group"] {
   gap: 20px;
 }
+.remember-login {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-block: -10px;
+  color: var(--soft);
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+.remember-login input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--violet);
+  cursor: pointer;
+}
+.remember-login input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
 .phone-access {
   max-height: calc(100dvh - 2rem);
   overflow: auto;

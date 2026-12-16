@@ -66,6 +66,7 @@ ssh_config
 .session
 policy.json
 monitor.sqlite*
+sessions.sqlite*
 credentials.sealed
 dashboard-keys.jar
 __pycache__/

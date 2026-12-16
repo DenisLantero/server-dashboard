@@ -1,7 +1,16 @@
 // The Android app appends its own marker to the system WebView user agent.
 // This only controls the UI. The server still authenticates every request.
+function clientVersion() {
+  const version = navigator.userAgent.match(/ ServerspaceAndroid\/(\d+)$/);
+  return Number(version?.[1] ?? 0);
+}
+
 export function androidClient() {
-  return / ServerspaceAndroid\/\d+$/.test(navigator.userAgent);
+  return clientVersion() > 0;
+}
+
+export function androidAutofill() {
+  return clientVersion() >= 2;
 }
 
 export function saveAndroidCsv(csv: string) {

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, RequestError } from "@/lib/api-client";
+import { offerPasswordSave } from "@/lib/password-manager";
 import { actionCompleted, type PendingAction } from "@/lib/server-state";
 import type { Action, ConfigFile, GameCatalog, ServerInfo } from "@/lib/types";
 import type { Editor } from "@/components/dashboard/config-editor";
@@ -13,7 +14,6 @@ export function useDashboard(withGames = true) {
   const [gamesLoaded, setGamesLoaded] = useState(false);
   const [servers, setServers] = useState<ServerInfo[]>([]);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
-  const [password, setPassword] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const waiting = useRef<(PendingAction & { deadline: number }) | null>(null);
@@ -47,7 +47,6 @@ export function useDashboard(withGames = true) {
     setAuthenticated(false);
     setConnectionError(false);
     setLoginError("");
-    setPassword("");
     setServers([]);
     setEditor(null);
     setWarnings([]);
@@ -222,13 +221,19 @@ export function useDashboard(withGames = true) {
       (!dirty || window.confirm("Uscire senza salvare le modifiche?"))
     );
   }
-  async function login(event: React.FormEvent) {
-    event.preventDefault();
+  async function login(element: HTMLFormElement) {
+    if (loginBusy) return;
+    // Read the submitted field directly. Autofill can update it without
+    // sending the change event used by controlled React inputs.
+    const form = new FormData(element);
+    const password = form.get("password");
+    if (typeof password !== "string" || !password) return;
+    const remember = form.has("remember");
     setLoginBusy(true);
     setLoginError("");
     try {
-      await api("/api/login", { password });
-      setPassword("");
+      await api("/api/login", { password, remember });
+      await offerPasswordSave(password);
       requestVersion.current++;
       setAuthenticated(true);
     } catch (error) {
@@ -254,8 +259,6 @@ export function useDashboard(withGames = true) {
     gamesLoaded,
     servers,
     authenticated,
-    password,
-    setPassword,
     loginBusy,
     loginError,
     login,
