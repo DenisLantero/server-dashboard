@@ -4,7 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, RequestError } from "@/lib/api-client";
 import type { Fleet, Range } from "@/lib/fleet/model";
 
-export function useFleet(expire: () => void) {
+export function useFleet(
+  expire: () => void,
+  processesFor: string | null = null,
+) {
   const [snapshot, setSnapshot] = useState<{ value: Fleet; range: Range }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -29,7 +32,11 @@ export function useFleet(expire: () => void) {
       let wait = 10000;
       try {
         const value = await api<Fleet>(
-          "/api/fleet?range=" + range,
+          "/api/fleet?range=" +
+            range +
+            (processesFor
+              ? "&processes=" + encodeURIComponent(processesFor)
+              : ""),
           undefined,
           controller.signal,
         );
@@ -37,7 +44,13 @@ export function useFleet(expire: () => void) {
         lastReceived = Date.now();
         setSnapshot({ value, range });
         setError("");
-        if (value.devices.some((h) => h.status === "pending")) wait = 1500;
+        if (
+          value.devices.some(
+            (h) =>
+              h.status === "pending" || h.data?.processStatus === "loading",
+          )
+        )
+          wait = 1500;
       } catch (e) {
         if (controller.signal.aborted) return;
         if (e instanceof RequestError && e.status === 401) {
@@ -72,7 +85,7 @@ export function useFleet(expire: () => void) {
       controller.abort();
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [expire, paused, range, revision]);
+  }, [expire, paused, range, revision, processesFor]);
   function togglePause() {
     if (!paused) setBusy(false);
     setPaused((v) => !v);

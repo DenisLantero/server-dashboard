@@ -6,7 +6,7 @@ Serverspace riunisce dispositivi Linux, Android e Synology in una dashboard HTTP
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Panoramica | Confronta CPU, RAM, disco principale e tempo di attività. Apri un dispositivo per vedere temperature, volumi, dischi e rete. |
 | Docker     | Verifica il motore di ogni dispositivo e cerca anche tra i container fermi. Leggi i log e gestisci i container autorizzati.  |
-| Servizi    | Vedi le app e i controlli principali per dispositivo. Aggiungi i preferiti o cerca tra tutte le voci di sistema.             |
+| Servizi    | Confronta CPU e RAM, verifica le app principali e cerca tra i servizi di sistema. Aggiungi ai preferiti quelli che segui.    |
 | Giochi     | Controlla i server configurati, leggi il journal e modifica i file a gioco spento.                                           |
 | Attività   | Apri gli avvisi attivi e consulta gli ultimi 200 eventi degli ultimi sette giorni.                                           |
 
@@ -104,6 +104,16 @@ Il [monitor](src/lib/fleet/monitor.ts) avvia un ciclo ogni 30 secondi. Una sched
 **Principali** raggruppa per dispositivo le applicazioni attive, le verifiche di rete e tutte le voci in errore. Le [descrizioni](src/components/fleet/service-info.ts) spiegano a cosa servono le app riconosciute. Una porta raggiungibile conferma soltanto la connessione TCP.
 
 Tocca la stella per ritrovare una voce in **Preferiti** sullo stesso browser. **Tutti** mostra anche i nomi tecnici e i processi di sistema. La ricerca esplora l’intero elenco e permette di filtrare per dispositivo, origine e stato.
+
+Apri un dispositivo per vedere le cinque voci che usano più RAM. Tocca **CPU** o **RAM** per cambiare l’ordine. **Vedi tutti** mantiene il dispositivo e l’ordine scelti. In **Servizi → Consumi** puoi cercare un nome e confrontare più dispositivi.
+
+La CPU è una percentuale della capacità del dispositivo. La RAM dipende dalla fonte.
+
+- **Linux** usa i [cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) di systemd. La memoria di un’unità comprende i processi figli e la cache. Se usi una chiave SSH limitata, [aggiorna il lettore](deploy/restricted-ssh.md#aggiornare-il-lettore-per-i-consumi).
+- **Android** raggruppa per nome i processi visibili a Termux. La [memoria residente](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) può contare la stessa pagina condivisa più volte.
+- **Synology** mostra i [processi DSM](https://kb.synology.com/en-us/DSM/help/DSM/ResourceMonitor/rsrcmonitor_processes?version=7) raggruppati per nome con la loro memoria privata. Un pacchetto può usare più processi. La dashboard richiede l’elenco solo nelle pagine del NAS e dei servizi e lo riusa per 30 secondi.
+
+La tabella mostra le letture correnti. Lo storico conserva le metriche del dispositivo. Un servizio attivo compare in **Consumi** quando ha almeno una misura. **N/D** indica una lettura mancante. I controlli delle porte verificano la raggiungibilità.
 
 ## Docker
 

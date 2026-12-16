@@ -13,8 +13,54 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectNas } from "../src/lib/fleet/synology";
+import {
+  collectNas,
+  nasProcesses,
+  parseDsmProcesses,
+} from "../src/lib/fleet/synology";
 import type { Nas } from "../src/lib/fleet/config";
+
+test("DSM process readings follow Resource Monitor units and expose only grouped names", () => {
+  const readings = parseDsmProcesses({
+    process: [
+      {
+        command: "worker",
+        cpu: 245,
+        mem: 1000,
+        mem_shared: 20,
+        pid: 1,
+        status: "R",
+      },
+      {
+        command: "worker",
+        cpu: 3,
+        mem: 90,
+        mem_shared: 15,
+        pid: 2,
+        status: "S",
+      },
+      { command: "idle", cpu: 0, mem: 48, mem_shared: 48 },
+      { command: "bad --key=secret", cpu: 6, mem: 20 },
+      { command: "/private/task", cpu: 10, mem: 3 },
+      { command: "stopped", cpu: 80, mem: 400, status: "Z" },
+      { command: "partial", cpu: 5, mem: 4, mem_shared: 77 },
+      { command: "invalid", cpu: 1800, mem: 2 ** 50, mem_shared: 0 },
+    ],
+  });
+  assert.ok(readings);
+  assert.deepEqual(
+    readings.map((s) => [s.name, s.cpu, s.memory]),
+    [
+      ["worker", 24.8, 1055 * 1024],
+      ["idle", 0, 0],
+      ["partial", 0.5, null],
+      ["invalid", null, null],
+    ],
+  );
+  assert.equal(readings[0].scope, "dsm-process");
+  assert.doesNotMatch(JSON.stringify(readings), /pid|secret|private/);
+  assert.equal(parseDsmProcesses({}), null);
+});
 
 test("NAS pins TLS before any HTTP request, caches inventory, renews sessions and suspends rejected logins", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "serverspace-dsm-"));
@@ -48,7 +94,8 @@ test("NAS pins TLS before any HTTP request, caches inventory, renews sessions an
       { stdio: "pipe" },
     );
   }
-  let requests = 0,
+  let processes = 0,
+    requests = 0,
     logins = 0,
     inventories = 0;
   let expire = false,
@@ -91,6 +138,15 @@ test("NAS pins TLS before any HTTP request, caches inventory, renews sessions an
         inventories++;
         return send({
           packages: [{ name: "Drive", additional: { status: "running" } }],
+        });
+      }
+      if (api === "SYNO.Core.System.Process") {
+        processes++;
+        assert.equal(params.get("method"), "list");
+        return send({
+          process: [
+            { command: "postgres", mem: 5000, mem_shared: 1000, cpu: 15 },
+          ],
         });
       }
       if (api === "SYNO.Storage.CGI.Storage")
@@ -141,6 +197,13 @@ test("NAS pins TLS before any HTTP request, caches inventory, renews sessions an
   assert.equal((await read()).error, null);
   assert.equal(logins, 1);
   assert.equal(inventories, 1);
+  assert.equal(processes, 0);
+  const [a, b] = await Promise.all([nasProcesses(host), nasProcesses(host)]);
+  assert.equal(processes, 1);
+  assert.equal(a?.[0].memory, 4000 * 1024);
+  assert.equal(b?.[0].cpu, 1.5);
+  assert.equal((await read()).data.services.length, 2);
+  assert.equal(processes, 1);
   expire = true;
   assert.match((await read()).error!, /Sessione DSM scaduta/);
   assert.equal((await read()).error, null);

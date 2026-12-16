@@ -139,6 +139,10 @@ const guides = new Map<string, Guide>([
     "qemu-system-aar",
     ["Macchina virtuale", "Esegue un sistema operativo ospite sul telefono."],
   ],
+  ["t3", ["T3 Code", "Gestisce le sessioni di sviluppo."]],
+  ["postgres", ["PostgreSQL", "Gestisce i database delle applicazioni."]],
+  ["synoscgi", ["API di DSM", "Risponde alle richieste di gestione del NAS."]],
+  ["python3", ["Python 3", "Esegue gli script e i programmi Python."]],
   [
     "file station",
     ["File Station", "Permette di sfogliare i file del NAS dal browser.", true],
@@ -279,6 +283,8 @@ export function serviceInfo(device: Device, item: Service) {
     if (item.scope === "tcp")
       purpose = "Controlla se la porta risponde alle connessioni.";
     else if (item.scope === "dsm") purpose = "Applicazione installata sul NAS.";
+    else if (item.scope === "dsm-process")
+      purpose = "Processo del NAS rilevato da DSM.";
     else if (item.scope === "termux")
       purpose = "Processo in esecuzione nell’ambiente Linux del telefono.";
     else if (key.startsWith("systemd-fsck"))
@@ -306,7 +312,12 @@ export function serviceInfo(device: Device, item: Service) {
   const featured =
     item.state === "failed" ||
     check ||
-    Boolean(application && isActive(item) && !duplicate);
+    Boolean(
+      application &&
+      item.scope !== "dsm-process" &&
+      isActive(item) &&
+      !duplicate,
+    );
   const label = serviceScope[item.scope];
   const technical = [
     item.name !== title ? item.name : "",

@@ -6,6 +6,7 @@
 @import "../components/fleet/styles/devices.css";
 @import "../components/fleet/styles/charts.css";
 @import "../components/fleet/styles/lists.css";
+@import "../components/fleet/styles/service-usage.css";
 @import "../components/fleet/styles/dialogs.css";
 @import "../components/fleet/styles/compact.css";
 @import "../components/fleet/styles/mobile.css";

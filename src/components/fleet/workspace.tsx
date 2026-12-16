@@ -115,7 +115,7 @@ export function Workspace({ dashboard, serverId }: Props) {
     : deviceId
       ? "device"
       : (params.get("view") ?? "overview");
-  const ctl = useFleet(dashboard.expire);
+  const ctl = useFleet(dashboard.expire, view === "services" ? "*" : deviceId);
   const { fleet, error, paused, busy } = ctl;
   const device = fleet?.devices.find((d) => d.id === deviceId);
   const issues = fleet?.devices.flatMap(deviceIssues).length ?? 0;

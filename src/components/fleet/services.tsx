@@ -31,6 +31,7 @@ import {
 } from "./shared";
 import { DeviceGlyph } from "./artwork";
 import { serviceInfo, serviceKey } from "./service-info";
+import { ServiceReadings, ServiceUsage } from "./service-usage";
 
 const preference = "serverspace:favorite-services";
 function loadFavorites(): string[] {
@@ -59,7 +60,7 @@ function status(item: Service, compact = false) {
   );
 }
 
-type Mode = "main" | "starred" | "all";
+type Mode = "main" | "usage" | "starred" | "all";
 export function Services({ fleet }: { fleet: Fleet }) {
   const params = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? "");
@@ -67,14 +68,19 @@ export function Services({ fleet }: { fleet: Fleet }) {
   const [filter, setFilter] = useState(params.get("state") ?? "all");
   const [scope, setScope] = useState(params.get("source") ?? "");
   const [mode, setMode] = useState<Mode>(
-    filter !== "all" || scope || params.get("list") === "all" ? "all" : "main",
+    params.get("list") === "usage"
+      ? "usage"
+      : filter !== "all" || scope || params.get("list") === "all"
+        ? "all"
+        : "main",
   );
   const [page, setPage] = useState(0);
   const [desc, setDesc] = useState<boolean | null>(null);
   const [favorites, setFavorites] = useState(loadFavorites);
   const [temporary, setTemporary] = useState(false);
   const searching = !!query.trim();
-  const full = searching || mode === "all";
+  const usage = mode === "usage";
+  const full = !usage && (searching || mode === "all");
   function change(set: (s: string) => void) {
     return (value: string) => {
       set(value);
@@ -103,16 +109,18 @@ export function Services({ fleet }: { fleet: Fleet }) {
   }
   const sources = fleet.devices.filter((d) => !host || host === d.id);
   const unavailable = sources.filter((d) => d.status === "offline");
-  const entries = allServices(sources).map(({ device, item }) => {
-    const key = serviceKey(device, item);
-    return {
-      device,
-      item,
-      key,
-      info: serviceInfo(device, item),
-      favorite: favorites.includes(key),
-    };
-  });
+  const entries = (usage ? [] : allServices(sources)).map(
+    ({ device, item }) => {
+      const key = serviceKey(device, item);
+      return {
+        device,
+        item,
+        key,
+        info: serviceInfo(device, item),
+        favorite: favorites.includes(key),
+      };
+    },
+  );
   type Row = (typeof entries)[number];
   const rows = entries.filter(({ device, item, info, favorite }) => {
     if (!full) return mode === "starred" ? favorite : info.featured;
@@ -233,7 +241,7 @@ export function Services({ fleet }: { fleet: Fleet }) {
       <div className="page-heading">
         <h1>Servizi</h1>
         <p>
-          {headline}
+          {usage ? "Utilizzo di CPU e RAM" : headline}
           {full && filter === "all" && " · " + rows.length + " rilevati"}
         </p>
       </div>
@@ -253,14 +261,19 @@ export function Services({ fleet }: { fleet: Fleet }) {
         <Segments<Mode>
           label="Elenco servizi"
           value={full ? "all" : mode}
-          items={{ main: "Principali", starred: "Preferiti", all: "Tutti" }}
+          items={{
+            main: "Principali",
+            usage: "Consumi",
+            starred: "Preferiti",
+            all: "Tutti",
+          }}
           onChange={select}
         />
         <div className="tools">
           <SearchBox
             value={query}
             onChange={change(setQuery)}
-            label="Cerca servizi o porte"
+            label={usage ? "Cerca servizi o processi" : "Cerca servizi o porte"}
           />
           <HostSelector
             devices={fleet.devices}
@@ -310,7 +323,16 @@ export function Services({ fleet }: { fleet: Fleet }) {
           )}
         </div>
       </div>
-      {!full ? (
+      {usage ? (
+        <ServiceUsage
+          devices={sources}
+          query={query}
+          page={page}
+          onPageChange={setPage}
+          initialMetric={params.get("sort")}
+          initialAscending={params.get("dir") === "asc"}
+        />
+      ) : !full ? (
         <>
           {noRows}
           {groups.map(({ device, items, failed }) => (
@@ -334,6 +356,7 @@ export function Services({ fleet }: { fleet: Fleet }) {
                   <div>
                     <h3>{row.info.title}</h3>
                     <p>{row.info.purpose}</p>
+                    <ServiceReadings item={row.item} />
                   </div>
                   {status(row.item, true)}
                   {star(row)}
@@ -375,6 +398,7 @@ export function Services({ fleet }: { fleet: Fleet }) {
                         {info.technical}
                       </small>
                     )}
+                    <ServiceReadings item={item} />
                   </div>
                   <Link className="device-link" href={deviceUrl(device)}>
                     {device.name}

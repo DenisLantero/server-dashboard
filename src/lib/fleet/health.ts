@@ -109,6 +109,7 @@ export function observations(data: Measurements) {
     }
   }
   for (const service of data.services) {
+    if (service.scope === "dsm-process") continue;
     if (!["failed", "running", "active"].includes(service.state)) continue;
     const tcp = service.scope === "tcp";
     const key =

@@ -80,6 +80,7 @@ export const serviceScope: Record<Service["scope"], string> = {
   termux: "Termux",
   tcp: "Porta TCP",
   dsm: "DSM",
+  "dsm-process": "Processi DSM",
 };
 export const dockerState: Record<ContainerState, string> = {
   running: "In esecuzione",
