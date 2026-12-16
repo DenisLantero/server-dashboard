@@ -15,6 +15,7 @@ async function mockDashboard(page: Page, servers?: ServerInfo[]) {
     logText: "2026-09-16T20:00:00+0200 Server ready\n",
     logStatus: 200,
     logRequests: 0,
+    loginChoices: [] as boolean[],
 
     text: "difficulty=normal\n",
     actions: [] as { id: string; action: string }[],
@@ -40,6 +41,7 @@ async function mockDashboard(page: Page, servers?: ServerInfo[]) {
     const reply = (json: unknown, status = 200) =>
       route.fulfill({ json, status });
     if (path === "/api/login") {
+      state.loginChoices.push(request.postDataJSON().remember);
       if (request.postDataJSON().password !== "test-password")
         return reply({ error: "Password errata." }, 401);
       state.authenticated = true;
@@ -145,6 +147,98 @@ test("login errors, empty state and logout", async ({ page }) => {
   await expect(page.getByText("Nessun server configurato")).toBeVisible();
   await page.getByRole("button", { name: "Esci", exact: true }).click();
   await expect(page.getByLabel("Password della dashboard")).toBeVisible();
+});
+
+test("browser sign-in reads autofilled fields and offers password saving only after acceptance", async ({
+  page,
+}) => {
+  const state = await mockDashboard(page, []);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "PasswordCredential", {
+      value: class {
+        id: string;
+        constructor({ id, password }: { id: string; password: string }) {
+          this.id = id;
+          if (password !== "test-password")
+            document.body.dataset.invalidSave = "true";
+        }
+      },
+    });
+    Object.defineProperty(navigator, "credentials", {
+      value: {
+        async store(credential: Credential) {
+          document.body.dataset.saved = credential.id;
+          throw new DOMException("User declined", "NotAllowedError");
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const field = page.getByLabel("Password della dashboard");
+  await expect(field).toHaveAttribute("name", "password");
+  await expect(field).toHaveAttribute("autocomplete", "current-password");
+  await expect(page.locator("input[autocomplete=username]")).toHaveValue(
+    "Serverspace",
+  );
+  const remember = page.getByRole("checkbox", {
+    name: "Resta connesso per 90 giorni",
+  });
+  await expect(remember).not.toBeChecked();
+  await field.fill("wrong");
+  await field.press("Enter");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Password errata",
+  );
+  await expect(page.locator("body")).not.toHaveAttribute("data-saved");
+  await remember.check();
+  // Simulate an autofill provider that doesn't send a React change event.
+  await field.evaluate((input: HTMLInputElement) => {
+    input.value = "test-password";
+  });
+  await page.getByRole("button", { name: "Accedi", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Panoramica", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-saved",
+    "Serverspace",
+  );
+  await expect(page.locator("body")).not.toHaveAttribute("data-invalid-save");
+  expect(state.loginChoices).toEqual([false, true]);
+  expect(page.url()).not.toContain("test-password");
+  await expect(field).toHaveCount(0);
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await expect(field).toHaveValue("");
+});
+
+test("the Android app defaults to remembering this device and defers autofill on rejected submissions", async ({
+  page,
+}) => {
+  const state = await mockDashboard(page, []);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      value: navigator.userAgent + " ServerspaceAndroid/2",
+    });
+  });
+  await page.goto("/");
+  const field = page.getByLabel("Password della dashboard");
+  const remember = page.getByRole("checkbox", { name: /90 giorni/ });
+  const submit = page.getByRole("button", { name: "Accedi", exact: true });
+  await expect(remember).toBeChecked();
+  await expect(submit).toHaveAttribute("type", "button");
+  await field.fill("wrong");
+  await field.press("Enter");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Password errata",
+  );
+  await remember.uncheck();
+  await expect(page.getByText(/fino a 12 ore/)).toBeVisible();
+  await submit.click();
+  await expect.poll(() => state.loginChoices).toEqual([true, false]);
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Password errata",
+  );
+  await expect(field).toBeVisible();
 });
 
 test("server actions require confirmation and autostart is independent", async ({

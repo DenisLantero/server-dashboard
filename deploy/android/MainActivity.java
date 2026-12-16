@@ -10,8 +10,10 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.autofill.AutofillManager;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebMessage;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -63,7 +65,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " ServerspaceAndroid/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " ServerspaceAndroid/2");
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, false);
         browser.setWebViewClient(new Client());
         if (permitted()) load();
@@ -86,6 +88,24 @@ public final class MainActivity extends Activity {
             settingsOpen = false;
             load();
         }
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        // Persist the WebView's own cookies, including a sign-out deletion.
+        CookieManager.getInstance().flush();
+    }
+
+    private void commitLogin(WebView view) {
+        // The dashboard signs in without a page navigation. Tell Android the
+        // form was accepted while the fields are still part of the WebView.
+        try {
+            AutofillManager manager = getSystemService(AutofillManager.class);
+            if (manager != null && manager.isEnabled()) manager.commit();
+        } catch (IllegalStateException | SecurityException unavailable) {
+            // Autofill is optional. Continue with the authenticated session.
+        }
+        view.postWebMessage(new WebMessage("serverspace:login-committed"), origin);
     }
 
     private void load() {
@@ -130,11 +150,16 @@ public final class MainActivity extends Activity {
 
     private final class Client extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (request.isForMainFrame() && request.hasGesture() && view.getUrl() != null
-                    && trusted(Uri.parse(view.getUrl()))
-                    && "serverspace:export-csv".equals(request.getUrl().toString())) {
-                export.connect(view, origin);
-                return true;
+            if (request.isForMainFrame() && view.getUrl() != null && trusted(Uri.parse(view.getUrl()))) {
+                String destination = request.getUrl().toString();
+                if ("serverspace:login-complete".equals(destination)) {
+                    commitLogin(view);
+                    return true;
+                }
+                if (request.hasGesture() && "serverspace:export-csv".equals(destination)) {
+                    export.connect(view, origin);
+                    return true;
+                }
             }
             return !trusted(request.getUrl());
         }

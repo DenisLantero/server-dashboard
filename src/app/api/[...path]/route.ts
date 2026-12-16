@@ -3,33 +3,28 @@ import { monitor } from "@/lib/fleet/monitor";
 import { dockerAction, dockerLogs } from "@/lib/fleet/docker";
 import { readHostResources } from "@/lib/host-resources";
 import { readLogs } from "@/lib/logs";
-import { startupSecrets } from "@/lib/startup-secrets.mjs";
-import { NextRequest, NextResponse } from "next/server";
-import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
-  ApiError,
-  control,
-  dataDir,
-  readConfig,
-  writeConfig,
-} from "@/lib/control";
+  requireSession,
+  signIn,
+  rememberedSeconds,
+} from "@/lib/login-sessions";
+import { NextRequest, NextResponse } from "next/server";
+import { ApiError, control, readConfig, writeConfig } from "@/lib/control";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const sessions = new Map<string, number>();
-let failures: number[] = [];
+const cookieName = "dashboard-session";
+const cookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict",
+  path: "/",
+} as const;
 function json(value: unknown, status = 200) {
   return NextResponse.json(value, {
     status,
     headers: { "Cache-Control": "no-store" },
   });
-}
-function authenticated(request: NextRequest) {
-  const token = request.cookies.get("dashboard-session")?.value || "";
-  if ((sessions.get(token) || 0) <= Date.now())
-    throw new ApiError("Accedi alla dashboard.", 401);
 }
 async function body(request: NextRequest) {
   if (
@@ -82,7 +77,7 @@ function errorResponse(error: unknown) {
 }
 export async function GET(request: NextRequest) {
   try {
-    authenticated(request);
+    await requireSession(request.cookies.get(cookieName)?.value);
     const params = request.nextUrl.searchParams;
     if (request.nextUrl.pathname === "/api/session") return json({ ok: true });
     if (request.nextUrl.pathname === "/api/fleet")
@@ -123,53 +118,24 @@ export async function POST(request: NextRequest) {
   try {
     const data = await body(request);
     const path = request.nextUrl.pathname;
+    const previous = request.cookies.get(cookieName)?.value;
     if (path === "/api/login") {
-      failures = failures.filter((t) => t > Date.now() - 60000);
-      if (failures.length >= 15)
-        throw new ApiError("Troppi tentativi. Riprova tra un minuto.", 429);
-      const hash = (text: string) => createHash("sha256").update(text).digest();
-      const injected = startupSecrets();
-      const password = injected
-        ? null
-        : (await readFile(join(dataDir(), "password"), "utf8")).trim();
-      const expected = injected
-        ? Buffer.from(injected.loginDigest, "hex")
-        : password && hash(password);
-      if (
-        !expected ||
-        typeof data.password !== "string" ||
-        !data.password ||
-        !timingSafeEqual(expected, hash(data.password))
-      ) {
-        failures.push(Date.now());
-        throw new ApiError("Password errata.", 401);
-      }
-      for (const [key, expires] of sessions)
-        if (expires <= Date.now()) sessions.delete(key);
-      if (sessions.size >= 100) sessions.delete(sessions.keys().next().value!);
-      const token = randomBytes(32).toString("hex");
-      sessions.set(token, Date.now() + 12 * 3600000);
+      if (data.remember !== undefined && typeof data.remember !== "boolean")
+        throw new ApiError("Durata della sessione non valida.");
+      const remember = data.remember === true;
+      const token = await signIn(data.password, remember, previous);
       const response = json({ ok: true });
-      response.cookies.set("dashboard-session", token, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
-        path: "/",
-        maxAge: 43200,
+      response.cookies.set(cookieName, token, {
+        ...cookieOptions,
+        ...(remember ? { maxAge: rememberedSeconds } : {}),
       });
       return response;
     }
-    authenticated(request);
+    const revoke = await requireSession(previous);
     if (path === "/api/logout") {
-      sessions.delete(request.cookies.get("dashboard-session")?.value || "");
+      revoke();
       const response = json({ ok: true });
-      response.cookies.set("dashboard-session", "", {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
-        path: "/",
-        maxAge: 0,
-      });
+      response.cookies.set(cookieName, "", { ...cookieOptions, maxAge: 0 });
       return response;
     }
     if (path === "/api/docker/action") return json(await dockerAction(data));
